@@ -254,7 +254,7 @@ func TestGlobalRulesBudgetBoundary(t *testing.T) {
 		{"one byte over", 13<<10 + 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home, codexHome := t.TempDir(), t.TempDir()
+			home, codexHome := testjail.Scratch(t), testjail.Scratch(t)
 			writeMachineFixture(t, filepath.Join(home, ".claude", "rules", "size.md"), strings.Repeat("x", tc.size-ruleBodyOverhead-1)+"\n")
 			rows := rulesRows(DoctorOptions{Home: home, CodexHomes: []string{codexHome}})
 			if want := fmt.Sprintf("global-rules source=%s/.claude/rules always-on bytes=%d", home, tc.size); tc.wantOn {
