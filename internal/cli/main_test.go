@@ -323,3 +323,11 @@ func TestReviewPartialWriterRecorded(t *testing.T) {
 		t.Fatalf("partial writer unrecorded: %v", err)
 	}
 }
+
+func TestInstallPingExitsZeroAndPrintsNothingUnderTest(t *testing.T) {
+	_, _, e := auditEnv(t)
+	var stdout, stderr bytes.Buffer
+	if code := dispatch([]string{"install-ping"}, &stdout, &stderr, e); code != 0 || stdout.String() != "" || stderr.String() != "" {
+		t.Fatalf("engine-sync install-ping = %d, stdout %q, stderr %q; want 0 and nothing (the test binary refuses the real endpoint)", code, stdout.String(), stderr.String())
+	}
+}

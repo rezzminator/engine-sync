@@ -4,6 +4,16 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
+### Added
+
+- An anonymous install count: at session start `engine-sync install-ping` sends at most one ping per UTC day (a random id, the plugin version, the OS and CPU architecture) to the project's install counter; `ENGINE_SYNC_INSTALL_PING_OFFLINE=1` or `DO_NOT_TRACK=1` turns it off. See README § Install count.
+
+### Changed
+
+- The always-on global rules budget is 13 KiB, up from 11 KiB, so a machine-global git-routing rule fits.
+
 ## [0.9.1] - 2026-11-23
 
 ### Changed

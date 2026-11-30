@@ -66,6 +66,7 @@ Canonical public terms are source, target, artifact, mirror, marker, project sco
 | target | Registry and target interface |
 | target/codex, target/opencode | Native renderers and validators |
 | artifact | Artifact shapes and ownership-marker syntax |
+| installping | The anonymous install count: one bounded ping per UTC day, its id and day files, the manifest's version |
 | engine | Shared rendering, validation and reconciliation pipeline |
 | reconcile | Filesystem plan, ownership, kept outputs and selective cleanup |
 | machine | Account targets and machine source mirrors through the pipeline; global always-on rules; retirements and doctor --machine rows |

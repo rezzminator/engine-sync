@@ -6,6 +6,10 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/rezzminator/engine-sync/internal/config"
+	"github.com/rezzminator/engine-sync/internal/guard"
+	"github.com/rezzminator/engine-sync/internal/installping"
+	"github.com/rezzminator/engine-sync/internal/paths"
 	"github.com/rezzminator/engine-sync/internal/pluginlog"
 	"github.com/rezzminator/engine-sync/internal/runlog"
 	"github.com/rezzminator/engine-sync/internal/source"
@@ -13,15 +17,11 @@ import (
 	"io"
 	"os"
 	"time"
-
-	"github.com/rezzminator/engine-sync/internal/config"
-	"github.com/rezzminator/engine-sync/internal/guard"
-	"github.com/rezzminator/engine-sync/internal/paths"
 )
 
 // Version identifies this build; release builds stamp it with the plugin
 // manifest's version using -ldflags "-X github.com/rezzminator/engine-sync/internal/cli.Version=…".
-var Version = "0.10.0-alpha"
+var Version = "0.11.0-alpha"
 
 // env is the process environment one run reads.
 type env struct {
@@ -99,6 +99,7 @@ func commandTable() []commandEntry {
 		{"global", "global [options]", runGlobal},
 		{"variants", "variants pin [name]... [--home H] [--source-repo R]", runVariants},
 		{"hook", "hook claude mark|stop|start", runHook},
+		{"install-ping", "install-ping", func(_ []string, o, w io.Writer, e env) int { return installping.Subcommand(o, w, e.get) }},
 		{"version", "version", func(_ []string, o, w io.Writer, e env) int { fmt.Fprintf(o, "engine-sync %s\n", Version); return 0 }},
 		{"help", "help", func(_ []string, o, w io.Writer, e env) int { printUsage(o); return 0 }},
 	}
