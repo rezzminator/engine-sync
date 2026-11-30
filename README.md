@@ -24,6 +24,7 @@ Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.
 | `global` | Machine roles, OpenCode agents and commands; `--plan`, `--uninstall`, `--adopt`, `--capability NAME`, account flags. |
 | `variants` | `pin [name]…`; rewrite only the `pins:` block of source declarations or shared files (a shared file named by its path relative to the agents directory). |
 | `hook` | `claude mark`, `stop`, `start`; hook protocol on stdin/stdout. |
+| `install-ping` | Send the anonymous install count, at most once per UTC day; always exits 0. See [Install count](#install-count). |
 | `version` | Print the binary version; `--version` is an alias. |
 | `help` | Print usage and registered targets; `-h` and `--help` are aliases. |
 
@@ -32,6 +33,8 @@ Exit codes: 0 pass, 1 a finding or failure, 2 a usage error, 75 a write refused 
 ## The plugin
 
 `plugins/engine-sync/` is the Claude Code plugin: after Write or Edit marked an in-scope Claude source, `Stop` rebuilds and checks both mirrors and blocks the turn's end on a failing stage; `SessionStart` rebuilds a mirror a `git pull` left stale. Its wrapper, `libexec/engine-sync`, finds the binary for the plugin's version (`$ENGINE_SYNC_BIN`, a cache reverified on every adoption, then a bounded release download checked against `libexec/SHA256SUMS`).
+
+Optional: to send no anonymous install count, set `ENGINE_SYNC_INSTALL_PING_OFFLINE=1` (or `DO_NOT_TRACK=1`) in the environment Claude Code starts with: your shell profile, or the `env` block of `~/.claude/settings.json`. See [Install count](#install-count).
 
 ## Where things live
 
@@ -42,6 +45,22 @@ Exit codes: 0 pass, 1 a finding or failure, 2 a usage error, 75 a write refused 
 ## Logs
 
 Logs go through engine-sync's own logging module, `internal/pluginlog`. Rows are JSON lines in `errors.jsonl`, `warnings.jsonl`, `info.jsonl` and `debug.jsonl` under `$PLUGIN_LOG_DIR/engine-sync` when `PLUGIN_LOG_DIR` is set; otherwise under `~/.local/state/engine-sync/logs`. A file past its cap moves to `.1`, keeping five generations (`.1`…`.5`), with a `log-capped` warning row. A row that cannot be written is held for the next write. A failing streak reports one line on stderr without changing command results.
+
+## Install count
+
+At session start the plugin runs `engine-sync install-ping`, which sends one anonymous ping per UTC day to
+`https://install-ping.rezzminator.workers.dev/v1/ping`, so the project can count real installs. It runs async:
+it never delays or fails a session. The ping carries exactly: a random id (a UUIDv4 generated once and kept in
+`${ENGINE_SYNC_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/engine-sync}/install-id`; never derived from the
+machine or you), the product `engine-sync`, the plugin's version, the OS and CPU architecture, an empty plugin
+list, and the event: `install` until a ping is stored, `daily` after that. The day of the last stored ping is
+kept beside the id in `install-ping-day`. The counter stores one row per day and id, with the country Cloudflare places the request in (a two-letter code); it never stores your IP
+address, user name or request headers. The run that creates the id prints one line saying the count is on.
+
+Set `ENGINE_SYNC_INSTALL_PING_OFFLINE=1` or `DO_NOT_TRACK=1` (any value but `0` or `false`) to turn it off:
+nothing is sent and no file is created. Nothing is sent under CI (`CI` set to anything but `0` or `false`, or
+`GITHUB_ACTIONS=true`) or inside engine-sync's own tests. A failed ping is logged as a warning in the plugin
+log and not retried until the next session start.
 
 ## Standalone use
 

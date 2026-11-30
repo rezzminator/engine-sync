@@ -36,6 +36,16 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
+            "args": ["install-ping"],
+            "async": true
+          }
+        ]
       }
     ]
   }
