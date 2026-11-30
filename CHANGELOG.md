@@ -4,6 +4,10 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ## [Unreleased]
 
+### Changed
+
+- The always-on global rules budget is 13 KiB, up from 11 KiB, so a machine-global git-routing rule fits.
+
 ## [0.9.1] - 2026-11-23
 
 ### Changed

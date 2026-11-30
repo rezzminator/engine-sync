@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -196,7 +197,7 @@ func TestGlobalRulesDoctor(t *testing.T) {
 
 	bad := filepath.Join(home, ".claude", "rules", "bad.md")
 	writeMachineFixture(t, bad, "---\npaths:\n  - a: [unclosed\n---\nBad body.\n")
-	writeMachineFixture(t, filepath.Join(home, ".claude", "rules", "big.md"), strings.Repeat("x", 11<<10)+"\n")
+	writeMachineFixture(t, filepath.Join(home, ".claude", "rules", "big.md"), strings.Repeat("x", 13<<10)+"\n")
 	pipe := filepath.Join(home, ".claude", "rules", "pipe.md")
 	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
 		t.Fatal(err)
@@ -209,7 +210,7 @@ func TestGlobalRulesDoctor(t *testing.T) {
 		t.Errorf("an unreadable rule is not %q: %v", want.Message, rows)
 	}
 	if !hasRow(rows, LevelWarn, "GLOBAL-BUDGET ") {
-		t.Errorf("a set over 11 KiB has no GLOBAL-BUDGET row: %v", rows)
+		t.Errorf("a set over 13 KiB has no GLOBAL-BUDGET row: %v", rows)
 	}
 	runRules(t, home, codexHome, false, false)
 	if got := readFixture(t, agents); strings.Contains(got, "Bad body.") || !strings.Contains(got, "Always A, edited.") {
@@ -236,5 +237,33 @@ func TestGlobalRulesUnreadableDir(t *testing.T) {
 	}
 	if got := readFixture(t, filepath.Join(codexHome, "AGENTS.md")); got != codexKeeper {
 		t.Fatalf("global over an unreadable rules dir wrote AGENTS.md:\n%s", got)
+	}
+}
+
+// ruleBodyOverhead is the bytes the compiled body adds around one rule file's text (its heading line).
+const ruleBodyOverhead = 39
+
+func TestGlobalRulesBudgetBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		size   int
+		wantOn bool
+	}{
+		{"one byte under", 13<<10 - 1, false},
+		{"exactly at", 13 << 10, false},
+		{"one byte over", 13<<10 + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, codexHome := t.TempDir(), t.TempDir()
+			writeMachineFixture(t, filepath.Join(home, ".claude", "rules", "size.md"), strings.Repeat("x", tc.size-ruleBodyOverhead-1)+"\n")
+			rows := rulesRows(DoctorOptions{Home: home, CodexHomes: []string{codexHome}})
+			if want := fmt.Sprintf("global-rules source=%s/.claude/rules always-on bytes=%d", home, tc.size); tc.wantOn {
+				if !hasRow(rows, LevelWarn, fmt.Sprintf("GLOBAL-BUDGET %d > 13312 bytes", tc.size)) {
+					t.Fatalf("expected GLOBAL-BUDGET %d > 13312: %v", tc.size, rows)
+				}
+			} else if !hasRow(rows, LevelOK, want) || hasRow(rows, LevelWarn, "GLOBAL-BUDGET ") {
+				t.Fatalf("expected %q and no GLOBAL-BUDGET row: %v", want, rows)
+			}
+		})
 	}
 }
