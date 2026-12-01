@@ -4,6 +4,18 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
+### Added
+
+- The plugin ships its own doctor, `plugins/engine-sync/libexec/doctor`, which runs the new `engine-sync plugin-health` command: one `ok`, `WARN` or `FAIL` line per check over the error events since `--since` (default the last 24 hours), the warning events that need you, stale locks, level-file sizes, the binary, the global file and any output a newer engine-sync wrote. It writes, links and downloads nothing; with no usable binary it prints a `FAIL binary` line and a `WARN … not checked` line per check, and exits 0.
+
+### Changed
+
+- A failed hook step's `hook-step-failed` row names the stage, its exit code and its last fault lines instead of only `{stage} failed`.
+- A check, doctor or dry run that finds stale mirrors logs an info `{action}-findings` row instead of an error, and render warnings log at debug level instead of warning.
+- `debug.jsonl` is a bounded ring: when it passes its cap it moves aside like every level file, but its `log-capped` row stays at debug level in the fresh `debug.jsonl` instead of landing in `warnings.jsonl`.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added
