@@ -23,9 +23,9 @@ import (
 	"github.com/rezzminator/engine-sync/internal/runlog"
 )
 
-// Health prints every check's lines on stdout and returns 0 once it ran; a usage
+// Subcommand prints every check's lines on stdout and returns 0 once it ran; a usage
 // fault returns 2 with its cause on stderr.
-func Health(args []string, stdout, stderr io.Writer, get paths.Env, version string) int {
+func Subcommand(args []string, stdout, stderr io.Writer, get paths.Env, version string) int {
 	now := time.Now().UTC()
 	since := now.Add(-24 * time.Hour)
 	switch {
