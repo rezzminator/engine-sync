@@ -43,6 +43,11 @@ for f,s in texts.items():
  if '/reconcile/' not in '/'+path and re.search(r'"(?:MISSING|STALE|ORPHAN|CONFLICT|UNPARSEABLE|INVALID|DANGLING|KEPT)(?:"| )',code):results['spelling-states'].append(path)
  for line in lines:
   if re.search(r'professor|pfm|gitter|\.professor|template[s]/global/|First actio[n]: read the repository root|Review the uncommitted changes only in your task.s own files',line,re.I) and path+'\t'+line not in allow:results['spelling-professor'].append(path);break
+# A test package without the jail's TestMain writes logs and state into the real home.
+jailed={}
+for f,s in texts.items():
+ if f.name.endswith('_test.go') and '/testjail/' not in '/'+f.relative_to(root).as_posix():jailed[f.parent]=jailed.get(f.parent,False) or re.search(r'func TestMain\(\w+ \*testing\.M\)[^\n]*\n?[^\n]*testjail\.RunTests\(',s) is not None
+results['testjail'].extend(sorted(d.relative_to(root).as_posix()+': no TestMain running testjail.RunTests' for d,j in jailed.items() if not j))
 # The published verb's home is exempt; string literals are never scanned.
 variant_home={'internal/cli/variants.go','internal/cli/variants_test.go'}
 variant_paths=set()

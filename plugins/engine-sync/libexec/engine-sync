@@ -1,9 +1,11 @@
 #!/bin/sh
 # Resolve this plugin's verified release, or an explicit development override.
 # Hook children preserve stdin and always return zero. Failed downloads back
-# off for 60 seconds; lock contention never waits in a hook.
+# off for 60 seconds; lock contention never waits in a hook. The doctor's
+# plugin-health mode writes, links and downloads nothing.
 mode=run
 [ "${1-}" = hook ] && mode=hook
+[ "${1-}" = plugin-health ] && mode=health
 stop=
 [ "${1-}" = hook ] && [ "${2-}" = claude ] && [ "${3-}" = stop ] && stop=1
 held= linkheld= tmp= capture= child= watchdog=
@@ -43,6 +45,13 @@ pending_path() {
   pending=$pending_state/deferred/$pending_key
 }
 fail() {
+  if [ "$mode" = health ]; then
+    # The checks live in the binary: each one that could not look says so.
+    { printf 'FAIL binary: no usable engine-sync binary: %s — fix: run %s version to fetch the verified release, or point ENGINE_SYNC_BIN at a working engine-sync\n' "$1" "$0"
+      for check in log-dir errors warnings lock log-size; do printf 'WARN %s: not checked: no usable engine-sync binary runs the check\n' "$check"; done
+    } | tr -d '\000-\011\013-\037'
+    exit 0
+  fi
   printf 'engine-sync: binary unavailable: %s\n' "$1" >&2
   if [ "$mode" = hook ]; then
     recovery="mirrors refresh at the next SessionStart with an available binary"
@@ -164,6 +173,7 @@ expected=$(awk -v a="$asset" '{name=$2;sub(/^\*/,"",name);if(name==a){value=$1;c
 run_cached() {
   actual=$(sha256_of "$target")
   [ "$actual" = "$expected" ] || fail "cached checksum mismatch at $target; remove that cache file to retry"
+  [ "$mode" = health ] && { cleanup; run_binary "$target" "$@"; }
   point_link
   printf 1 >"$versions/$version/.last-use" 2>/dev/null || printf 'engine-sync: cannot stamp cached use\n' >&2
   # A receipt permits selective cache expiry; foreign children are preserved.
@@ -181,6 +191,7 @@ run_cached() {
   run_binary "$target" "$@"
 }
 [ -f "$target" ] && [ -x "$target" ] && run_cached "$@"
+[ "$mode" = health ] && fail "no verified copy of $version at $target"
 state=${ENGINE_SYNC_STATE-}
 case $state in /*) ;; *) state=${XDG_STATE_HOME-};case $state in /*) state=$state/engine-sync;; *) state=${HOME:+$HOME/.local/state/engine-sync};;esac;;esac
 [ -n "$state" ] || fail "cannot resolve download state"

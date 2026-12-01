@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"github.com/rezzminator/engine-sync/internal/cliargs"
 	"io"
-	"path/filepath"
 	"time"
 
 	"github.com/rezzminator/engine-sync/internal/config"
+	"github.com/rezzminator/engine-sync/internal/guard"
 	"github.com/rezzminator/engine-sync/internal/machine"
 )
 
@@ -73,7 +73,10 @@ func runGlobal(args []string, stdout, stderr io.Writer, e env) int {
 			report.Err = errors.Join(report.Err, guardErr)
 		}
 	}
-	return printGlobal(report, *asJSON, stdout, stderr)
+	if code := printGlobal(report, *asJSON, stdout, stderr); code == 0 || !errors.Is(report.Err, guard.ErrBusy) {
+		return code
+	}
+	return guard.BusyCode
 }
 
 func globalOptions(
@@ -83,35 +86,11 @@ func globalOptions(
 	if err != nil {
 		return machine.Options{}, fmt.Errorf("resolve home: %w", err)
 	}
-	options := machine.Options{Home: resolvedHome, SourceRepo: sourceRepo, ClaudeConfigDirs: claudeDirs, SourceHome: sourceHome}
 	policy, err := e.policy("", resolvedHome, stderr)
 	if err != nil {
 		return machine.Options{}, err
 	}
-	options.Config = policy
-	override := Targets{SourceRepo: sourceRepo, ClaudeConfigDirs: claudeDirs}
-	if noCodex {
-		v := []string{}
-		override.CodexHomes = &v
-	} else if len(codexHomes) > 0 {
-		v := []string(codexHomes)
-		override.CodexHomes = &v
-	}
-	resolved, err := config.ResolveTargets(e.get, resolvedHome, *policy, override)
-	if err != nil {
-		return machine.Options{}, err
-	}
-	options.SourceRepo, options.ClaudeConfigDirs, options.CodexHomes = resolved.SourceRepo, resolved.ClaudeConfigDirs, *resolved.CodexHomes
-
-	for _, path := range []*string{&options.SourceRepo, &options.SourceHome} {
-		if *path == "" {
-			continue
-		}
-		if *path, err = filepath.Abs(*path); err != nil {
-			return machine.Options{}, fmt.Errorf("resolve %s: %w", *path, err)
-		}
-	}
-	return options, nil
+	return machine.ResolveOptions(e.get, resolvedHome, policy, sourceRepo, sourceHome, claudeDirs, codexHomes, noCodex)
 }
 
 var printGlobal = machine.PrintReport

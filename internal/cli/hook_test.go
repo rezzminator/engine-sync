@@ -254,3 +254,40 @@ func TestReviewHookPayloadScopeAndBadConfig(t *testing.T) {
 		})
 	}
 }
+
+// Mark and stop fire every edit and turn: their config notices land at debug;
+// start, once a session, keeps them among the warning rows.
+func TestHookConfigNoticeLevel(t *testing.T) {
+	for _, tc := range []struct{ verb, file, level string }{{"stop", "debug", "debug"}, {"start", "warnings", "warning"}} {
+		t.Run(tc.verb, func(t *testing.T) {
+			root, e := project(t)
+			logs := testjail.Scratch(t)
+			get := e.get
+			e.get = func(name string) string {
+				if name == "PLUGIN_LOG_DIR" {
+					return logs
+				}
+				return get(name)
+			}
+			setFlag(t, e, root)
+			e.stdin = strings.NewReader("{}")
+			var stdout, stderr bytes.Buffer
+			if code := dispatch([]string{"hook", "claude", tc.verb}, &stdout, &stderr, e); code != 0 {
+				t.Fatalf("hook %s exit %d: %s", tc.verb, code, &stderr)
+			}
+			path := filepath.Join(logs, "engine-sync", tc.file+".jsonl")
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("hook %s: config notice row missing: %v", tc.verb, err)
+			}
+			var row map[string]any
+			if err := json.Unmarshal(bytes.SplitN(raw, []byte("\n"), 2)[0], &row); err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+			want := filepath.Join(root, ".claude", "codex-build.json") + " is deprecated; use " + filepath.Join(root, ".claude", "engine-sync.json")
+			if row["event"] != "config-deprecated" || row["level"] != tc.level || row["msg"] != want {
+				t.Fatalf("hook %s: want config-deprecated at %s %q, got %s (%s)", tc.verb, tc.level, want, raw, path)
+			}
+		})
+	}
+}

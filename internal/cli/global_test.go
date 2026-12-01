@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/rezzminator/engine-sync/internal/artifact"
+	"github.com/rezzminator/engine-sync/internal/guard"
+	"github.com/rezzminator/engine-sync/internal/machine"
 	"github.com/rezzminator/engine-sync/internal/testjail"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGlobalUsesClaudeConfigSourcesAndPreservesThem(t *testing.T) {
@@ -317,5 +320,26 @@ func TestDoctorNamesAMarkedOrphan(t *testing.T) {
 	}
 	if row := rowFor(".codex/prompts/plain-prompt.md"); !strings.HasPrefix(row, "fail delete ") || strings.Contains(row, "ORPHAN") {
 		t.Errorf("unmarked prompt: row %q, want today's `fail delete` row", row)
+	}
+}
+
+// A global run refused by a live lock holder exits with the busy code, so the
+// session-start hook records it as busy, never as a failed stage.
+func TestGlobalRefusedByAHeldLockExitsBusy(t *testing.T) {
+	home, configDir := testjail.Scratch(t), testjail.Scratch(t)
+	vars := map[string]string{"HOME": home, "CLAUDE_CONFIG_DIR": configDir}
+	e := env{get: func(key string) string { return vars[key] }, lockWait: 20 * time.Millisecond}
+	release, err := guard.Lock(e.state(home), machine.GlobalRoot(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := release(); err != nil {
+			t.Error(err)
+		}
+	}()
+	var out, errOut bytes.Buffer
+	if code := dispatch([]string{"global"}, &out, &errOut, e); code != guard.BusyCode {
+		t.Fatalf("global under a held lock: exit %d, want %d: %s%s", code, guard.BusyCode, &out, &errOut)
 	}
 }

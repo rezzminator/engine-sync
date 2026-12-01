@@ -2,6 +2,7 @@ package machine
 
 import (
 	"fmt"
+	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	"github.com/rezzminator/engine-sync/internal/target/opencode"
 	"path/filepath"
@@ -24,6 +25,36 @@ func GuardRoots(home string, codexHomes, claudeConfigDirs []string) []string {
 		roots = append(roots, GlobalRoot(filepath.Join(d, "agents")))
 	}
 	return roots
+}
+
+// ResolveOptions resolves a global run's locations for an absolute home under
+// policy: the flags override the policy's targets, every path made absolute.
+func ResolveOptions(
+	get paths.Env, home string, policy *config.Config, sourceRepo, sourceHome string, claudeDirs, codexHomes []string, noCodex bool,
+) (Options, error) {
+	options := Options{Home: home, SourceRepo: sourceRepo, ClaudeConfigDirs: claudeDirs, SourceHome: sourceHome, Config: policy}
+	override := config.Targets{SourceRepo: sourceRepo, ClaudeConfigDirs: claudeDirs}
+	if noCodex {
+		v := []string{}
+		override.CodexHomes = &v
+	} else if len(codexHomes) > 0 {
+		v := codexHomes
+		override.CodexHomes = &v
+	}
+	resolved, err := config.ResolveTargets(get, home, *policy, override)
+	if err != nil {
+		return Options{}, err
+	}
+	options.SourceRepo, options.ClaudeConfigDirs, options.CodexHomes = resolved.SourceRepo, resolved.ClaudeConfigDirs, *resolved.CodexHomes
+	for _, path := range []*string{&options.SourceRepo, &options.SourceHome} {
+		if *path == "" {
+			continue
+		}
+		if *path, err = filepath.Abs(*path); err != nil {
+			return Options{}, fmt.Errorf("resolve %s: %w", *path, err)
+		}
+	}
+	return options, nil
 }
 
 // AdoptDir is where one `global --adopt` run moves the unowned files it

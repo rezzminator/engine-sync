@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='tree-tests-',dir=base) as tmp:
   elif check=='negation-dirs':put('internal/helpers/plant.go','package helpers\n')
   elif check=='doc-go':put('internal/unit/unit.go','package unit\n')
   elif check=='test-mirror':put('internal/unit/unit.go','// Package unit compiles fixtures.\npackage unit\n')
-  elif check=='testjail':put('internal/unit/unit_test.go','package unit\nfunc TestScratch(){ t.TempDir() }\n')
+  elif check=='testjail':put('internal/unit/unit_test.go','package unit\nfunc TestScratch(){ t.TempDir() }\n');put('internal/cli/main_test.go','package cli\n// a mention of testjail.RunTests(m) is no TestMain\n')
   elif check=='dup-functions':
    for n in ['one','two']:put('internal/'+n+'/same.go','package '+n+'\nfunc collide() {}\n')
   elif check.startswith('facade-'):
@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory(prefix='tree-tests-',dir=base) as tmp:
   done=subprocess.run(['python3',str(script),'--root',str(root),'--only',check,'--binary',str(binary)],env=env,text=True,capture_output=True)
   assert done.returncode==1 and f'CHECK {check} FAIL' in done.stdout,(check,done.returncode,done.stdout,done.stderr)
   print(done.stdout.strip())
+  if check=='testjail':assert 'cmd/engine-sync: no TestMain running testjail.RunTests' in done.stdout and 'internal/cli: no TestMain running testjail.RunTests' in done.stdout,('unjailed test package unseen',done.stdout)
   if check=='spelling-variant':
    def variant():return subprocess.run(['python3',str(script),'--root',str(root),'--only',check],env=env,text=True,capture_output=True)
    assert 'internal/source/variants.go' in done.stdout,done.stdout

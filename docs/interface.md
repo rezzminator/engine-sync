@@ -37,6 +37,7 @@ Every command exits `0` on pass, `1` on a finding or failure, `2` on usage error
 | `global` | Machine roles, OpenCode agents and commands, always-on global rules; `--plan`, `--uninstall`, `--adopt`, `--capability NAME`, account flags. |
 | `variants` | `pin [name]…`; rewrite only the `pins:` block of source declarations or shared files (a shared file named by its path relative to the agents directory). |
 | `hook` | `claude mark`, `stop`, `start`; hook protocol on stdin/stdout. |
+| `plugin-health` | The plugin's health check `plugins/engine-sync/libexec/doctor` runs: one `ok`, `WARN` or `FAIL` line per check; `--since RFC3339` (default 24 hours ago); writes nothing, downloads nothing; exit 0 once it ran, 2 on a usage fault. |
 | `version` | Print the binary version; `--version` is an alias. |
 | `help` | Print usage and registered targets; `-h` and `--help` are aliases. |
 

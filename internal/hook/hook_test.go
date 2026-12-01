@@ -142,15 +142,17 @@ func TestHookPluginLogFailures(t *testing.T) {
 					t.Fatal(code)
 				}
 			case "stop-stage":
+				msg = "sample check failed (exit 1): fixture stage failure"
 				Mark(p, &stderr, e)
-				if code := Stop(p, &out, &stderr, e, func([]string) (int, string) { return 1, "fixture stage failure" }); code != 0 {
+				if code := Stop(p, &out, &stderr, e, func([]string) (int, string) { return 1, "  ok      fine\nfixture stage failure\n" }); code != 0 {
 					t.Fatal(code)
 				}
 			case "start-stage":
 				where = "internal/hook/hook.go#Start"
+				msg = "global failed (exit 1): conflict b; conflict c; conflict d; conflict e; engine-sync global: NEWER-WRITER fixture"
 				if code := Start(&stderr, e, func(stage []string) (int, string) {
 					if stage[0] == "global" {
-						return 1, "fixture global failure"
+						return 1, "  ok      a\n  conflict b\n  conflict c\n  conflict d\n  conflict e\n  skip    f\nengine-sync global: NEWER-WRITER fixture\nCONFIG codex.suffixMode=none (machine)\n"
 					}
 					return 0, ""
 				}); code != 0 {
