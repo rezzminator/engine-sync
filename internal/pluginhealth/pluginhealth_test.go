@@ -18,7 +18,7 @@ var pluginHealthGrammar = regexp.MustCompile(`^(ok|WARN|FAIL) [a-z0-9][a-z0-9.-]
 // Health prints every check in order, each line in the contract's grammar; a
 // newer writer's record fails the writer check and a broken machine policy
 // the config check; a usage fault exits 2 with nothing on stdout.
-func TestPluginHealthSubcommand(t *testing.T) {
+func TestPluginHealthReport(t *testing.T) {
 	home, logs := testjail.Scratch(t), testjail.Scratch(t)
 	get := func(k string) string {
 		return map[string]string{"HOME": home, "PLUGIN_LOG_DIR": logs}[k]
@@ -29,7 +29,7 @@ func TestPluginHealthSubcommand(t *testing.T) {
 	}
 	pluginHealthTestWrite(t, filepath.Join(home, ".claude", "engine-sync.json"), "{")
 	var out, stderr bytes.Buffer
-	if code := Subcommand([]string{"--since", "2026-11-30T12:00:00Z"}, &out, &stderr, get, "0.2.0"); code != 0 || stderr.Len() != 0 {
+	if code := Report([]string{"--since", "2026-11-30T12:00:00Z"}, &out, &stderr, get, "0.2.0"); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("exit %d, stderr %q", code, &stderr)
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
@@ -54,14 +54,14 @@ func TestPluginHealthSubcommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	Subcommand(nil, &out, &stderr, get, "0.3.0")
+	Report(nil, &out, &stderr, get, "0.3.0")
 	if got := strings.Split(out.String(), "\n")[6:8]; !reflect.DeepEqual(got, []string{"ok config: machine policy and targets resolve", "ok writer: no output was last written by an engine-sync newer than 0.3.0"}) {
 		t.Errorf("healthy config and writer: got %q", got)
 	}
 	for _, args := range [][]string{{"--since"}, {"--since", "yesterday"}, {"--bogus", "x"}} {
 		out.Reset()
 		stderr.Reset()
-		if code := Subcommand(args, &out, &stderr, get, "0.2.0"); code != 2 || out.Len() != 0 || stderr.Len() == 0 {
+		if code := Report(args, &out, &stderr, get, "0.2.0"); code != 2 || out.Len() != 0 || stderr.Len() == 0 {
 			t.Errorf("%q: exit %d stdout %q stderr %q, want 2, nothing on stdout, a cause on stderr", args, code, &out, &stderr)
 		}
 	}
