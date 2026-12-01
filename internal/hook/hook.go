@@ -320,7 +320,7 @@ func Stop(payload Payload, stdout, stderr io.Writer, e Context, runner StageRunn
 			recordBusy(e, stderr, "Stop", name+": "+strings.TrimSpace(output), map[string]any{"stage": name})
 			continue
 		}
-		recordHook(e, stderr, "hook-step-failed", "Stop", name+" failed", map[string]any{"stage": name, "code": code})
+		recordHook(e, stderr, "hook-step-failed", "Stop", stageFailure(name, code, output), map[string]any{"stage": name, "code": code})
 		failed = append(failed, name)
 		detail.WriteString(name + ":\n" + output + "\n")
 	}
@@ -412,7 +412,7 @@ func Start(stderr io.Writer, e Context, runner StageRunner) int {
 						// The holder is writing this mirror; the flag hands its check to the next Stop.
 						recordBusy(e, stderr, "Start", "build: "+strings.TrimSpace(output), nil)
 					} else {
-						recordHook(e, stderr, "hook-step-failed", "Start", "build failed", nil)
+						recordHook(e, stderr, "hook-step-failed", "Start", stageFailure("build", code, output), nil)
 						fmt.Fprintf(stderr, "engine-sync hook claude start: build %s failed:\n%s", root, output)
 					}
 					flag, flagErr := DirtyFlag(e, root)
@@ -442,11 +442,32 @@ func Start(stderr io.Writer, e Context, runner StageRunner) int {
 		if code, output := runner([]string{"global"}); code == guard.BusyCode {
 			recordBusy(e, stderr, "Start", "global: "+strings.TrimSpace(output), nil)
 		} else if code != 0 {
-			recordHook(e, stderr, "hook-step-failed", "Start", "global failed", nil)
+			recordHook(e, stderr, "hook-step-failed", "Start", stageFailure("global", code, output), nil)
 			fmt.Fprintf(stderr, "engine-sync hook claude start: global failed:\n%s", output)
 		}
 	}
 	return 0
+}
+
+// stageFailure names a failed stage with its cause: the stage's own output
+// reaches only the hook's discarded stderr, so the row carries its last
+// fault lines (never its ok, skip, change or CONFIG provenance lines).
+func stageFailure(name string, code int, output string) string {
+	var faults []string
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		verb, _, _ := strings.Cut(line, " ")
+		if line != "" && verb != "ok" && verb != "skip" && verb != "change" && verb != "CONFIG" {
+			faults = append(faults, line)
+		}
+	}
+	if len(faults) > 5 {
+		faults = faults[len(faults)-5:]
+	}
+	if len(faults) == 0 {
+		faults = []string{"no output"}
+	}
+	return fmt.Sprintf("%s failed (exit %d): %s", name, code, strings.Join(faults, "; "))
 }
 
 func shellPath(path string) string { return "'" + strings.ReplaceAll(path, "'", "'\\''") + "'" }

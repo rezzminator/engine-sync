@@ -10,6 +10,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/guard"
 	"github.com/rezzminator/engine-sync/internal/installping"
 	"github.com/rezzminator/engine-sync/internal/paths"
+	"github.com/rezzminator/engine-sync/internal/pluginhealth"
 	"github.com/rezzminator/engine-sync/internal/pluginlog"
 	"github.com/rezzminator/engine-sync/internal/runlog"
 	"github.com/rezzminator/engine-sync/internal/source"
@@ -21,7 +22,7 @@ import (
 
 // Version identifies this build; release builds stamp it with the plugin
 // manifest's version using -ldflags "-X github.com/rezzminator/engine-sync/internal/cli.Version=…".
-var Version = "0.11.0-alpha"
+var Version = "0.12.0-alpha"
 
 // env is the process environment one run reads.
 type env struct {
@@ -31,8 +32,10 @@ type env struct {
 	stdin     io.Reader
 	sessionID string
 	notices   map[string]bool
-	policies  map[string]policyResult
-	sources   map[string]*source.Project
+	// noticeLevel is the config notice rows' level ("" = warning).
+	noticeLevel string
+	policies    map[string]policyResult
+	sources     map[string]*source.Project
 }
 
 type policyResult = config.CachedResult
@@ -99,6 +102,7 @@ func commandTable() []commandEntry {
 		{"global", "global [options]", runGlobal},
 		{"variants", "variants pin [name]... [--home H] [--source-repo R]", runVariants},
 		{"hook", "hook claude mark|stop|start", runHook},
+		{"plugin-health", "plugin-health [--since RFC3339]", func(a []string, o, w io.Writer, e env) int { return pluginhealth.Report(a, o, w, e.get, Version) }},
 		{"install-ping", "install-ping", func(_ []string, o, w io.Writer, e env) int { return installping.Subcommand(o, w, e.get) }},
 		{"version", "version", func(_ []string, o, w io.Writer, e env) int { fmt.Fprintf(o, "engine-sync %s\n", Version); return 0 }},
 		{"help", "help", func(_ []string, o, w io.Writer, e env) int { printUsage(o); return 0 }},

@@ -73,6 +73,7 @@ Canonical public terms are source, target, artifact, mirror, marker, project sco
 | cliargs | Flag sets, exit codes and usage every command shares; the extraction that keeps cli inside the size-cmd budget |
 | pluginlog | engine-sync's own logging module: bounded level files, rotation, held rows |
 | runlog | The adapter onto pluginlog: where engine-sync's rows go and which rows a project command writes |
+| pluginhealth | The plugin doctor behind `plugin-health`: health lines over the logs, locks, binary, global file and writer records |
 | hook | Payload, scope, dirty store and lifecycle stages |
 | paths, atomicfile, guard | Path identity, bounded IO, publication and version guards |
 | diag | Renders compiler diagnostics as text and contract-compatible JSON |

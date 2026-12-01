@@ -221,10 +221,10 @@ func recordWarningsFor(t *testing.T, session string, warnings []string) ([]map[s
 		}
 		return ""
 	}, &stderr, runlog.ProjectOutcome{Action: "build", Session: session, Applied: true, Warnings: warnings})
-	if _, err := os.Stat(filepath.Join(dir, "engine-sync", "warnings.jsonl")); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(dir, "engine-sync", "debug.jsonl")); errors.Is(err, os.ErrNotExist) {
 		return nil, stderr.String()
 	}
-	return pluginLogRows(t, dir, "warnings"), stderr.String()
+	return pluginLogRows(t, dir, "debug"), stderr.String()
 }
 
 func recordWarnings(t *testing.T, warnings []string) []map[string]any {
@@ -299,6 +299,23 @@ func TestBuildWarningRowAbsentWithoutWarnings(t *testing.T) {
 	rows := runlog.OutcomeRows(runlog.ProjectOutcome{Action: "build", Session: "s1", Applied: true})
 	if len(rows) != 1 || rows[0].Event != "build-done" {
 		t.Fatalf("a zero-warning build must write only build-done: %v", rows)
+	}
+}
+
+// A check that finds stale mirrors writes an info findings row naming them;
+// one that exits non-zero with nothing named says its exit code.
+func TestOutcomeRowFindings(t *testing.T) {
+	for _, tc := range []struct {
+		problems []string
+		want     string
+	}{
+		{[]string{"STALE a", "STALE b"}, "check found: STALE a; STALE b"},
+		{nil, "check exited 1"},
+	} {
+		rows := runlog.OutcomeRows(runlog.ProjectOutcome{Action: "check", Code: 1, Problems: tc.problems})
+		if len(rows) != 1 || rows[0].Level != "info" || rows[0].Event != "check-findings" || rows[0].Msg != tc.want {
+			t.Errorf("problems %q: rows %+v, want one info check-findings row %q", tc.problems, rows, tc.want)
+		}
 	}
 }
 

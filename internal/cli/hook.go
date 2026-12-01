@@ -36,6 +36,9 @@ func runHook(args []string, stdout, stderr io.Writer, e env) int {
 		return 0
 	}
 	e.lockWait = 250 * time.Millisecond
+	if args[1] != "start" {
+		e.noticeLevel = "debug" // mark and stop fire every edit and turn; start logs the notices once a session
+	}
 	runner := func(stage []string) (int, string) {
 		var out bytes.Buffer
 		code := dispatch(stage, &out, &out, e)

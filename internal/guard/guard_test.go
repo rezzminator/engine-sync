@@ -2,8 +2,10 @@ package guard
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -207,5 +209,62 @@ func TestAuditLockAliasesAndUnicode(t *testing.T) {
 	}
 	if err := Check(state, filepath.Join(base, "cafe\u0301"), "0.1.0"); !errors.Is(err, ErrNewerWriter) {
 		t.Fatal(err)
+	}
+}
+
+// Holders tells a held lock from a free one and reads its owner line; Refusals
+// lists only the records a binary of the given version would refuse.
+func TestGuardHoldersAndRefusals(t *testing.T) {
+	state := testjail.Scratch(t)
+	if holders, err := Holders(state); err != nil || holders != nil {
+		t.Fatalf("no lock directory: holders %v err %v, want none", holders, err)
+	}
+	release, err := Lock(state, "global:/held")
+	if err != nil {
+		t.Fatal(err)
+	}
+	freed, err := Lock(state, "global:/freed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := freed(); err != nil {
+		t.Fatal(err)
+	}
+	// A FIFO sorts first: it is a fault of its own, never a blocked open, and the scan goes on.
+	fifo := filepath.Join(state, "locks", "0000.lock")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	holders, err := Holders(state)
+	if releaseErr := release(); releaseErr != nil {
+		t.Fatal(releaseErr)
+	}
+	if err == nil || err.Error() != "lock "+fifo+" is not a regular file" {
+		t.Fatalf("FIFO lock under %s: err %v, want it named", state, err)
+	}
+	got := map[string]bool{}
+	for _, h := range holders {
+		got[h.Owner] = h.Held
+	}
+	want := map[string]bool{fmt.Sprintf("pid=%d root=global:/held", os.Getpid()): true, fmt.Sprintf("pid=%d root=global:/freed", os.Getpid()): false}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("holders under %s: got %v, want %v", state, got, want)
+	}
+	for _, version := range []string{"0.2.0", "0.1.0", "0.3.0-alpha"} {
+		if err := Save(state, "/out-"+version, version, "/bin/writer-"+version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(state, "writers", "broken.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// An unreadable record sorts first: it joins the error and the newer record still refuses.
+	unreadable := filepath.Join(state, "writers", "0000.json")
+	if err := os.Mkdir(unreadable, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	refusals, err := Refusals(state, "0.2.0")
+	if err == nil || err.Error() != "read writer record "+unreadable+": read "+unreadable+": not a regular file" || len(refusals) != 1 || refusals[0].Record != (Record{Version: "0.3.0-alpha", Root: "/out-0.3.0-alpha", Writer: "/bin/writer-0.3.0-alpha"}) {
+		t.Fatalf("refusals for 0.2.0 under %s: %v %v, want the one 0.3.0-alpha record and the unreadable one named", state, refusals, err)
 	}
 }

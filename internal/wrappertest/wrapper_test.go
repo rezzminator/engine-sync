@@ -39,6 +39,11 @@ func newRig(t *testing.T, sums string) rig {
 	}
 	wrapper := filepath.Join(plugin, "libexec", "engine-sync")
 	writeFile(t, wrapper, string(src), 0o755)
+	doctor, err := os.ReadFile(filepath.Join("..", "..", "plugins", "engine-sync", "libexec", "doctor"))
+	if err != nil {
+		t.Fatalf("read the doctor: %v", err)
+	}
+	writeFile(t, filepath.Join(plugin, "libexec", "doctor"), string(doctor), 0o755)
 	writeFile(t, filepath.Join(plugin, "libexec", "SHA256SUMS"), sums, 0o644)
 	writeFile(t, filepath.Join(plugin, ".claude-plugin", "plugin.json"),
 		`{"name": "engine-sync", "version": "`+version+`"}`+"\n", 0o644)
@@ -422,5 +427,44 @@ func TestAuditHookHangingChildDeadline(t *testing.T) {
 	out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_BIN=" + binary}, "hook", "claude", "stop")
 	if rc != 0 || time.Since(before) > 18*time.Second || !strings.Contains(out, "systemMessage") {
 		t.Fatalf("unbounded child: %s %s rc=%d elapsed=%s", out, errout, rc, time.Since(before))
+	}
+}
+
+// The doctor runs the cached binary's plugin-health without stamping, linking
+// or expiring anything, and with no cached copy prints one FAIL binary line
+// and exits 0 without a download.
+func TestTheDoctorRunsPluginHealthReadOnly(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { requests++; w.WriteHeader(http.StatusNotFound) }))
+	defer server.Close()
+	r := newRig(t, "")
+	doctor := r
+	doctor.wrapper = filepath.Join(filepath.Dir(r.wrapper), "doctor")
+	r.cache(t, version)
+	out, stderr, code := doctor.run(t, "", []string{"FAKE_NAME=cached"}, "--since", "2026-11-30T12:00:00Z")
+	if code != 0 || out != "ran cached args=plugin-health --since 2026-11-30T12:00:00Z\n" || stderr != "" {
+		t.Fatalf("cached: code %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	for _, path := range []string{filepath.Join(r.home, "versions", version, ".last-use"), filepath.Join(r.home, "versions", version, ".verified-sha256"), filepath.Join(r.home, "bin")} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the doctor wrote %s: %v", path, err)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(r.home, "versions")); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code = doctor.run(t, "", []string{"ENGINE_SYNC_RELEASE_BASE=" + server.URL}, "--since", "2026-11-30T12:00:00Z")
+	target := filepath.Join(r.home, "versions", version, "engine-sync")
+	want := "FAIL binary: no usable engine-sync binary: no verified copy of " + version + " at " + target + " — fix: run " + r.wrapper + " version to fetch the verified release, or point ENGINE_SYNC_BIN at a working engine-sync\n" +
+		"WARN log-dir: not checked: no usable engine-sync binary runs the check\n" +
+		"WARN errors: not checked: no usable engine-sync binary runs the check\n" +
+		"WARN warnings: not checked: no usable engine-sync binary runs the check\n" +
+		"WARN lock: not checked: no usable engine-sync binary runs the check\n" +
+		"WARN log-size: not checked: no usable engine-sync binary runs the check\n"
+	if code != 0 || out != want || stderr != "" || requests != 0 {
+		t.Fatalf("no cache: code %d, requests %d, stderr %q\nstdout %q\nwant   %q", code, requests, stderr, out, want)
+	}
+	if _, err := os.Lstat(filepath.Join(r.home, "versions")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the doctor created the cache: %v", err)
 	}
 }

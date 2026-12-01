@@ -3,7 +3,7 @@
 **Carries a project's Claude Code agents, commands, skills and MCP servers to Codex and OpenCode, and keeps the mirrors in step after every turn**
 
 [![CI](https://github.com/rezzminator/engine-sync/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/rezzminator/engine-sync/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.10.0-blue)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.0-blue)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](https://docs.claude.com/en/docs/claude-code/plugins)
 [![Built with Professor](https://img.shields.io/badge/built%20with-Professor-8A2BE2)](https://github.com/rezzminator/professor)
@@ -25,6 +25,7 @@ Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.
 | `variants` | `pin [name]…`; rewrite only the `pins:` block of source declarations or shared files (a shared file named by its path relative to the agents directory). |
 | `hook` | `claude mark`, `stop`, `start`; hook protocol on stdin/stdout. |
 | `install-ping` | Send the anonymous install count, at most once per UTC day; always exits 0. See [Install count](#install-count). |
+| `plugin-health` | The plugin's health check `plugins/engine-sync/libexec/doctor` runs: one `ok`, `WARN` or `FAIL` line per check; `--since RFC3339` (default 24 hours ago); writes nothing. |
 | `version` | Print the binary version; `--version` is an alias. |
 | `help` | Print usage and registered targets; `-h` and `--help` are aliases. |
 
@@ -44,7 +45,7 @@ Optional: to send no anonymous install count, set `ENGINE_SYNC_INSTALL_PING_OFFL
 
 ## Logs
 
-Logs go through engine-sync's own logging module, `internal/pluginlog`. Rows are JSON lines in `errors.jsonl`, `warnings.jsonl`, `info.jsonl` and `debug.jsonl` under `$PLUGIN_LOG_DIR/engine-sync` when `PLUGIN_LOG_DIR` is set; otherwise under `~/.local/state/engine-sync/logs`. A file past its cap moves to `.1`, keeping five generations (`.1`…`.5`), with a `log-capped` warning row. A row that cannot be written is held for the next write. A failing streak reports one line on stderr without changing command results.
+Logs go through engine-sync's own logging module, `internal/pluginlog`. Rows are JSON lines in `errors.jsonl`, `warnings.jsonl`, `info.jsonl` and `debug.jsonl` under `$PLUGIN_LOG_DIR/engine-sync` when `PLUGIN_LOG_DIR` is set; otherwise under `~/.local/state/engine-sync/logs`. A file past its cap moves to `.1`, keeping five generations (`.1`…`.5`), with a `log-capped` warning row. A row that cannot be written is held for the next write. A failing streak reports one line on stderr without changing command results. `plugins/engine-sync/libexec/doctor` reads them back: each error event since `--since` (default the last 24 hours), the warning events that need you, stale locks, level-file sizes, the binary, the global file and any output a newer engine-sync wrote, which this one refuses to touch.
 
 ## Install count
 

@@ -238,7 +238,7 @@ func (l *Logger) write(entry held) error {
 		return err
 	}
 	if rotated {
-		if name != "warnings.jsonl" {
+		if name != "warnings.jsonl" && name != "debug.jsonl" {
 			full, err := rotate(filepath.Join(l.dir, "warnings.jsonl"))
 			if err != nil {
 				return err
@@ -257,11 +257,16 @@ func (l *Logger) write(entry held) error {
 }
 
 func (l *Logger) capped(source Row, file string) error {
-	raw, err := Encode(Row{TS: source.TS, Plugin: l.plugin, Level: "warning", Event: "log-capped", Msg: fmt.Sprintf("level file exceeded %d bytes; moved aside", CapBytes), Where: "internal/pluginlog/pluginlog.go#Logger.write", Session: source.Session, Detail: map[string]string{"file": file}})
+	level, target := "warning", "warnings.jsonl"
+	if file == "debug.jsonl" {
+		// debug.jsonl is a bounded ring: its cap row stays in the fresh debug file at debug level.
+		level, target = "debug", "debug.jsonl"
+	}
+	raw, err := Encode(Row{TS: source.TS, Plugin: l.plugin, Level: level, Event: "log-capped", Msg: fmt.Sprintf("level file exceeded %d bytes; moved aside", CapBytes), Where: "internal/pluginlog/pluginlog.go#Logger.write", Session: source.Session, Detail: map[string]string{"file": file}})
 	if err != nil {
 		return err
 	}
-	return appendFile(filepath.Join(l.dir, "warnings.jsonl"), raw)
+	return appendFile(filepath.Join(l.dir, target), raw)
 }
 
 func rotate(path string) (bool, error) {

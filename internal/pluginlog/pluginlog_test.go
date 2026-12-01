@@ -77,6 +77,28 @@ func TestRecordAppendsRotatesAndHoldsRowsAcrossAFailure(t *testing.T) {
 		t.Errorf("warnings.jsonl = %q, want a log-capped row for info.jsonl", got)
 	}
 
+	// A full debug.jsonl is a ring: its log-capped row is a debug row in the fresh debug.jsonl, and warnings.jsonl stays as it was.
+	warnBefore := read(t, filepath.Join(dir, "warnings.jsonl"))
+	debug := filepath.Join(dir, "debug.jsonl")
+	if err := os.WriteFile(debug, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(debug, pluginlog.CapBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	logger.Record(pluginlog.Row{Level: "debug", Event: "d", Msg: "m", Where: "w"})
+	if st, err := os.Stat(debug + ".1"); err != nil || st.Size() != pluginlog.CapBytes+1 {
+		t.Errorf("debug.jsonl.1 = %v, %v, want size %d", st, err, pluginlog.CapBytes+1)
+	}
+	wantDebug := `{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","level":"debug","event":"log-capped","msg":"level file exceeded 20971520 bytes; moved aside","where":"internal/pluginlog/pluginlog.go#Logger.write","detail":{"file":"debug.jsonl"}}` + "\n" +
+		`{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","level":"debug","event":"d","msg":"m","where":"w"}` + "\n"
+	if got := read(t, debug); got != wantDebug {
+		t.Errorf("debug.jsonl = %q, want %q", got, wantDebug)
+	}
+	if got := read(t, filepath.Join(dir, "warnings.jsonl")); got != warnBefore {
+		t.Errorf("warnings.jsonl = %q, want it unchanged %q", got, warnBefore)
+	}
+
 	// An unwritable directory holds the row, says one screen line, and the next success writes it first.
 	bad := filepath.Join(testjail.Scratch(t), "file")
 	if err := os.WriteFile(bad, nil, 0o600); err != nil {

@@ -130,6 +130,112 @@ func Lock(state, root string, wait ...time.Duration) (func() error, error) {
 	}, nil
 }
 
+// Holder is one lock file under {state}/locks: Held while a process has it
+// locked (flock frees a dead holder's lock), Owner the line its last taker
+// wrote, Since that write's time.
+type Holder struct {
+	Path, Owner string
+	Held        bool
+	Since       time.Time
+}
+
+// Holders inspects every lock file under state without taking one for
+// writing: a shared non-blocking flock on a read-only descriptor tells a held
+// lock from a free one. No lock directory is no lock. A lock it cannot
+// inspect joins the error and the scan goes on to the rest.
+func Holders(state string) ([]Holder, error) {
+	dir := filepath.Join(state, "locks")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read lock directory %s: %w", dir, err)
+	}
+	var holders []Holder
+	var faults []error
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".lock") {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		if !entry.Type().IsRegular() {
+			// Opening a FIFO would block the caller; no writer makes one.
+			faults = append(faults, fmt.Errorf("lock %s is not a regular file", path))
+			continue
+		}
+		holder, err := inspectLock(path)
+		if err != nil {
+			faults = append(faults, err)
+			continue
+		}
+		holders = append(holders, holder)
+	}
+	return holders, errors.Join(faults...)
+}
+
+func inspectLock(path string) (Holder, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return Holder{}, fmt.Errorf("open lock %s: %w", path, err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return Holder{}, fmt.Errorf("stat lock %s: %w", path, err)
+	}
+	owner := make([]byte, 1024)
+	n, err := file.ReadAt(owner, 0)
+	if err != nil && n == 0 && info.Size() > 0 {
+		return Holder{}, fmt.Errorf("read lock owner %s: %w", path, err)
+	}
+	holder := Holder{Path: path, Owner: strings.TrimSpace(string(owner[:n])), Since: info.ModTime()}
+	err = syscall.Flock(int(file.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+		holder.Held = true
+		return holder, nil
+	}
+	if err != nil {
+		return Holder{}, fmt.Errorf("probe lock %s: %w", path, err)
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_UN); err != nil {
+		return Holder{}, fmt.Errorf("release lock probe %s: %w", path, err)
+	}
+	return holder, nil
+}
+
+// Refusals are the writer records under state a binary of version mine would
+// refuse to overwrite. An unparseable record is no refusal, as in Check; an
+// unreadable one joins the error and the scan goes on to the rest.
+func Refusals(state, mine string) ([]*NewerWriterError, error) {
+	dir := filepath.Join(state, "writers")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read writer records %s: %w", dir, err)
+	}
+	var refusals []*NewerWriterError
+	var faults []error
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		raw, err := paths.ReadRegular(path)
+		if err != nil {
+			faults = append(faults, fmt.Errorf("read writer record %s: %w", path, err))
+			continue
+		}
+		var record Record
+		if json.Unmarshal(raw, &record) == nil && Newer(record.Version, mine) {
+			refusals = append(refusals, &NewerWriterError{Record: record, Mine: mine})
+		}
+	}
+	return refusals, errors.Join(faults...)
+}
+
 // Check refuses a write by version mine when a newer version wrote root. No
 // record, or an unparseable version on either side, admits the write: only a
 // proven newer writer refuses. An unreadable record is an error, never a pass;

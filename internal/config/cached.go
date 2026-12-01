@@ -14,7 +14,12 @@ type CachedResult struct {
 	Err    error
 }
 
-func ResolveCached(root, home string, get paths.Env, policies map[string]CachedResult, notices map[string]bool, stderr io.Writer) (*Config, error) {
+// ResolveCached resolves one policy once per run; level is its notice rows'
+// level ("" = warning): a hook firing every turn logs its notices at debug.
+func ResolveCached(root, home string, get paths.Env, policies map[string]CachedResult, notices map[string]bool, level string, stderr io.Writer) (*Config, error) {
+	if level == "" {
+		level = "warning"
+	}
 	if notices == nil {
 		notices = map[string]bool{}
 	}
@@ -31,13 +36,13 @@ func ResolveCached(root, home string, get paths.Env, policies map[string]CachedR
 	}
 	for _, notice := range cfg.Warnings {
 		if !notices[notice] {
-			runlog.Record(get, stderr, pluginlog.Row{Level: "warning", Event: "config-warning", Msg: notice, Where: "internal/config/cached.go#ResolveCached"})
+			runlog.Record(get, stderr, pluginlog.Row{Level: level, Event: "config-warning", Msg: notice, Where: "internal/config/cached.go#ResolveCached"})
 			fmt.Fprintln(stderr, "engine-sync: "+notice)
 			notices[notice] = true
 		}
 	}
 	if cfg.Legacy && !notices[cfg.Source] {
-		runlog.Record(get, stderr, pluginlog.Row{Level: "warning", Event: "config-deprecated", Msg: fmt.Sprintf("%s is deprecated; use %s", cfg.Source, filepath.Join(root, RelPath)), Where: "internal/config/cached.go#ResolveCached"})
+		runlog.Record(get, stderr, pluginlog.Row{Level: level, Event: "config-deprecated", Msg: fmt.Sprintf("%s is deprecated; use %s", cfg.Source, filepath.Join(root, RelPath)), Where: "internal/config/cached.go#ResolveCached"})
 		fmt.Fprintf(stderr, "engine-sync: %s is deprecated; use %s\n", cfg.Source, filepath.Join(root, RelPath))
 		if notices != nil {
 			notices[cfg.Source] = true

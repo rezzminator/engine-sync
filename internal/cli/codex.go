@@ -129,7 +129,7 @@ func runOpenCode(args []string, stdout, stderr io.Writer, e env) int {
 }
 
 func (e env) policy(root, home string, stderr io.Writer) (*config.Config, error) {
-	return config.ResolveCached(root, home, e.get, e.policies, e.notices, stderr)
+	return config.ResolveCached(root, home, e.get, e.policies, e.notices, e.noticeLevel, stderr)
 }
 
 func parseCodexOptions(action string, args []string, stdout, stderr io.Writer, e env, selections ...*cliargs.Selection) (codex.Options, bool, int, bool) {

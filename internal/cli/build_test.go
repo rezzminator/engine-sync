@@ -280,6 +280,10 @@ func TestProjectPluginLogOutcomes(t *testing.T) {
 			if tc.conflict {
 				level, event, want = "errors", tc.action+"-failed", 1
 			}
+			if tc.conflict && tc.action != "build" {
+				// A check or doctor finding is the project's state, never a plugin fault.
+				level, event = "info", tc.action+"-findings"
+			}
 			if code != want {
 				t.Fatalf("code%d: %s%s", code, &out, &stderr)
 			}
@@ -296,7 +300,7 @@ func TestProjectPluginLogOutcomes(t *testing.T) {
 				t.Fatal(err)
 			}
 			rowLevel := "info"
-			if tc.conflict {
+			if tc.conflict && tc.action == "build" {
 				rowLevel = "error"
 			}
 			if row["event"] != event || row["level"] != rowLevel || row["session"] != "s1" || row["where"] != "internal/cli/build.go#runProjectTargets" {
@@ -306,7 +310,7 @@ func TestProjectPluginLogOutcomes(t *testing.T) {
 			if !ok || detail["code"] != float64(want) {
 				t.Fatalf("wrong outcome detail: %s", raw)
 			}
-			if tc.conflict && (detail["problems"].(float64) < 1 || !strings.Contains(row["msg"].(string), tc.action+" failed") || !strings.Contains(row["msg"].(string), "CONFLICT")) {
+			if tc.conflict && (detail["problems"].(float64) < 1 || !strings.Contains(row["msg"].(string), map[bool]string{true: "build failed", false: tc.action + " found"}[tc.action == "build"]) || !strings.Contains(row["msg"].(string), "CONFLICT")) {
 				t.Fatalf("failure cause missing: %s", raw)
 			}
 		})
@@ -336,7 +340,7 @@ func TestProjectPluginLogWarnings(t *testing.T) {
 			if code := dispatch(args, &out, &stderr, e); code != 0 {
 				t.Fatalf("code%d: %s%s", code, &out, &stderr)
 			}
-			raw, err := os.ReadFile(filepath.Join(logs, "engine-sync", "warnings.jsonl"))
+			raw, err := os.ReadFile(filepath.Join(logs, "engine-sync", "debug.jsonl"))
 			if err != nil {
 				t.Fatalf("build warning row missing: %v", err)
 			}
@@ -349,7 +353,7 @@ func TestProjectPluginLogWarnings(t *testing.T) {
 				t.Fatal(err)
 			}
 			detail, ok := row["detail"].(map[string]any)
-			if !ok || row["event"] != "build-warning" || row["where"] != "internal/cli/build.go#runProjectTargets" || row["level"] != "warning" || detail["count"] != float64(1) {
+			if !ok || row["event"] != "build-warning" || row["where"] != "internal/cli/build.go#runProjectTargets" || row["level"] != "debug" || detail["count"] != float64(1) {
 				t.Fatalf("wrong warning: %s", raw)
 			}
 			if texts, _ := detail["warnings"].([]any); len(texts) != 1 || texts[0] == "" {

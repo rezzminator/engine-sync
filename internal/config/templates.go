@@ -59,7 +59,8 @@ func prepareTemplates(cfg Config) (Config, error) {
 			addWarning(&cfg, row.key+": ${name} is deprecated; use {{.Name}}")
 		}
 		missing := func(alias string) {
-			addWarning(&cfg, fmt.Sprintf("config %s: %s: model alias %q is not in the engine's modelMap; it renders as %q", cfg.Sources[row.key], row.key, alias, alias))
+			addWarning(&cfg, fmt.Sprintf("config %s: %s: model alias %q is not in the engine's modelMap; it renders as %q; fix: add %q to %s.modelMap",
+				cfg.Sources[row.key], row.key, alias, alias, alias, strings.SplitN(row.key, ".", 2)[0]))
 		}
 		if _, e := renderTemplateReporting(*row.text, TemplateData{Models: row.models}, missing); e != nil {
 			return Config{}, fmt.Errorf("config %s: %s: %w", cfg.Sources[row.key], row.key, e)

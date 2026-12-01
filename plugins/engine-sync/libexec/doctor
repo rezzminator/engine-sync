@@ -1,0 +1,3 @@
+#!/bin/sh
+# The plugin doctor: the plugin's own binary, resolved as the hooks resolve it, checks its health.
+exec "${0%/*}/engine-sync" plugin-health "$@"
