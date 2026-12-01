@@ -173,7 +173,7 @@ func pluginHealthLogSize(dir string) []string {
 		return []string{pluginHealthLine("WARN", "log-size", "logging is off; no level file to measure", "")}
 	}
 	var lines []string
-	for _, level := range []string{"errors", "warnings", "info", "debug"} {
+	for _, level := range []string{"errors", "warnings", "info"} { // debug.jsonl is a bounded ring; its size is no finding
 		path := filepath.Join(dir, level+".jsonl")
 		info, err := os.Stat(path)
 		if errors.Is(err, fs.ErrNotExist) {

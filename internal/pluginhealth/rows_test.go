@@ -108,5 +108,17 @@ func TestPluginHealthLogDirAndSize(t *testing.T) {
 		if got := pluginHealthLogSize(writable); !reflect.DeepEqual(got, []string{tc.want}) {
 			t.Errorf("size %d: got %q, want %q", tc.size, got, tc.want)
 		}
+		// debug.jsonl is a bounded ring: full, it is no finding beside info.jsonl's.
+		debug := filepath.Join(writable, "debug.jsonl")
+		pluginHealthTestWrite(t, debug, "")
+		if err := os.Truncate(debug, pluginlog.CapBytes+1); err != nil {
+			t.Fatal(err)
+		}
+		if got := pluginHealthLogSize(writable); !reflect.DeepEqual(got, []string{tc.want}) {
+			t.Errorf("size %d with a full debug.jsonl: got %q, want %q", tc.size, got, tc.want)
+		}
+		if err := os.Remove(debug); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
