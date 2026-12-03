@@ -34,9 +34,7 @@ const (
 	// Product is the contract's product name: the manifest's name.
 	Product = "engine-sync"
 	// EnvOffline turns the install count off.
-	EnvOffline = "ENGINE_SYNC_INSTALL_PING_OFFLINE"
-	// Notice is the systemMessage of the run that creates the id file.
-	Notice             = "engine-sync: anonymous install count on (random id, version, OS, arch); set ENGINE_SYNC_INSTALL_PING_OFFLINE=1 to turn it off"
+	EnvOffline         = "ENGINE_SYNC_INSTALL_PING_OFFLINE"
 	productionEndpoint = "https://install-ping.rezzminator.workers.dev/v1/ping"
 	// Timeout bounds the whole request.
 	Timeout = 5 * time.Second
@@ -62,22 +60,21 @@ type Payload struct {
 
 // Settings is what one Send needs; a zero field takes the process default
 // (Getenv paths.Getenv, Now time.Now, Home $HOME, PluginRoot
-// $CLAUDE_PLUGIN_ROOT, Stdout and Stderr io.Discard).
+// $CLAUDE_PLUGIN_ROOT, Stderr io.Discard).
 type Settings struct {
 	Home       string
 	PluginRoot string
 	Getenv     paths.Env
 	Now        func() time.Time
-	Stdout     io.Writer
 	Stderr     io.Writer
 }
 
-// Subcommand is `engine-sync install-ping`: one Send over the process environment, bounded by Timeout, the notice on
-// stdout as a hook systemMessage. It returns 0 on every path, so a hook never fails by it.
-func Subcommand(stdout, stderr io.Writer, getenv paths.Env) int {
+// Subcommand is `engine-sync install-ping`: one Send over the process environment, bounded by Timeout, printing
+// nothing on stdout. It returns 0 on every path, so a hook never fails by it.
+func Subcommand(stderr io.Writer, getenv paths.Env) int {
 	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
 	defer cancel()
-	_, _ = Send(ctx, Settings{Getenv: getenv, Stdout: stdout, Stderr: stderr})
+	_, _ = Send(ctx, Settings{Getenv: getenv, Stderr: stderr})
 	return 0
 }
 
@@ -93,9 +90,6 @@ func Send(ctx context.Context, settings Settings) (string, error) {
 	}
 	if settings.Now == nil {
 		settings.Now = time.Now
-	}
-	if settings.Stdout == nil {
-		settings.Stdout = io.Discard
 	}
 	if settings.Stderr == nil {
 		settings.Stderr = io.Discard
@@ -127,10 +121,6 @@ func Send(ctx context.Context, settings Settings) (string, error) {
 	id, created, err := loadID(settings.Getenv, settings.Stderr, state)
 	if err != nil {
 		return "", warn("id", idPath(state), err)
-	}
-	if created {
-		notice, _ := json.Marshal(map[string]string{"systemMessage": Notice})
-		fmt.Fprintln(settings.Stdout, string(notice))
 	}
 	today := settings.Now().UTC().Format(time.DateOnly)
 	last, err := lastDay(state)

@@ -103,7 +103,7 @@ func commandTable() []commandEntry {
 		{"variants", "variants pin [name]... [--home H] [--source-repo R]", runVariants},
 		{"hook", "hook claude mark|stop|start", runHook},
 		{"plugin-health", "plugin-health [--since RFC3339]", func(a []string, o, w io.Writer, e env) int { return pluginhealth.Report(a, o, w, e.get, Version) }},
-		{"install-ping", "install-ping", func(_ []string, o, w io.Writer, e env) int { return installping.Subcommand(o, w, e.get) }},
+		{"install-ping", "install-ping", func(_ []string, _, w io.Writer, e env) int { return installping.Subcommand(w, e.get) }},
 		{"version", "version", func(_ []string, o, w io.Writer, e env) int { fmt.Fprintf(o, "engine-sync %s\n", Version); return 0 }},
 		{"help", "help", func(_ []string, o, w io.Writer, e env) int { printUsage(o); return 0 }},
 	}
