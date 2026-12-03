@@ -4,6 +4,12 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-03
+
+### Changed
+
+- `install-ping` sends the install count silently: the run that creates the install id no longer prints or logs a notice that the count is on. The ping, its opt-out variables and its failure warnings are unchanged.
+
 ## [0.11.0] - 2026-12-01
 
 ### Added

@@ -108,7 +108,6 @@ func env(values map[string]string) paths.Env {
 
 func TestSend(t *testing.T) {
 	day17 := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
-	const notice = `{"systemMessage":"engine-sync: anonymous install count on (random id, version, OS, arch); set ENGINE_SYNC_INSTALL_PING_OFFLINE=1 to turn it off"}` + "\n"
 	for _, tc := range []struct {
 		name      string
 		version   string // the manifest's version; "" no manifest
@@ -117,13 +116,13 @@ func TestSend(t *testing.T) {
 		now       time.Time
 		want      string
 		wantEvent string // the event of the one request sent; "" means none
-		wantNew   bool   // a new id was created, so the notice is printed
+		wantNew   bool   // a new id was created
 		wantDay   string // the day file after the run; "" means no file
 	}{
-		{name: "first run sends install and prints the notice", version: "0.9.1", now: day17, want: "sent install", wantEvent: "install", wantNew: true, wantDay: "2026-11-17\n"},
+		{name: "first run sends install and prints nothing", version: "0.9.1", now: day17, want: "sent install", wantEvent: "install", wantNew: true, wantDay: "2026-11-17\n"},
 		{name: "the same UTC day sends nothing", version: "0.9.1", id: storedID + "\n", day: "2026-11-17\n", now: day17, want: "skipped: sent 2026-11-17", wantDay: "2026-11-17\n"},
 		{name: "the next day sends daily with the same id", version: "0.9.1", id: storedID + "\n", day: "2026-11-16\n", now: day17, want: "sent daily", wantEvent: "daily", wantDay: "2026-11-17\n"},
-		{name: "a stored id with no day file sends install without the notice", version: "0.9.1", id: storedID + "\n", now: day17, want: "sent install", wantEvent: "install", wantDay: "2026-11-17\n"},
+		{name: "a stored id with no day file sends install", version: "0.9.1", id: storedID + "\n", now: day17, want: "sent install", wantEvent: "install", wantDay: "2026-11-17\n"},
 		{name: "a malformed id file is replaced", version: "0.9.1", id: "not-an-id\n", day: "2026-11-16\n", now: day17, want: "sent install", wantEvent: "install", wantNew: true, wantDay: "2026-11-17\n"},
 		{name: "an uppercase id is replaced", version: "0.9.1", id: strings.ToUpper(storedID) + "\n", now: day17, want: "sent install", wantEvent: "install", wantNew: true, wantDay: "2026-11-17\n"},
 		{name: "offline 1 refuses", version: "0.9.1", env: map[string]string{EnvOffline: "1"}, now: day17, want: "refused: ENGINE_SYNC_INSTALL_PING_OFFLINE"},
@@ -147,8 +146,8 @@ func TestSend(t *testing.T) {
 			if tc.day != "" {
 				writeState(t, dayPath(home), tc.day)
 			}
-			var stdout bytes.Buffer
-			got, err := Send(context.Background(), Settings{PluginRoot: plugin(t, tc.version), Getenv: env(with(tc.env, "ENGINE_SYNC_STATE", home)), Now: at(tc.now), Stdout: &stdout})
+			var stderr bytes.Buffer
+			got, err := Send(context.Background(), Settings{PluginRoot: plugin(t, tc.version), Getenv: env(with(tc.env, "ENGINE_SYNC_STATE", home)), Now: at(tc.now), Stderr: &stderr})
 			if err != nil || got != tc.want {
 				t.Fatalf("Send = %q, %v; want %q, nil", got, err, tc.want)
 			}
@@ -163,12 +162,8 @@ func TestSend(t *testing.T) {
 			if tc.id != "" && (id == strings.TrimSpace(tc.id)) == tc.wantNew {
 				t.Fatalf("id = %q, prior %q, wantNew %v", id, tc.id, tc.wantNew)
 			}
-			wantStdout := ""
-			if tc.wantNew {
-				wantStdout = notice
-			}
-			if stdout.String() != wantStdout {
-				t.Fatalf("stdout = %q, want %q", stdout.String(), wantStdout)
+			if stderr.String() != "" {
+				t.Fatalf("stderr = %q, want nothing", stderr.String())
 			}
 			var wantRequests []string
 			if tc.wantEvent != "" {

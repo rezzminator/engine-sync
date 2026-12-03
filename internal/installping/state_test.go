@@ -46,12 +46,12 @@ func TestSendRacingFirstStartsShareOneID(t *testing.T) {
 	root := plugin(t, "0.9.1")
 	const starts = 8
 	var wait sync.WaitGroup
-	var stdout [starts]bytes.Buffer
+	var stderr [starts]bytes.Buffer
 	for i := range starts {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			if _, err := Send(context.Background(), Settings{PluginRoot: root, Getenv: env(map[string]string{"ENGINE_SYNC_STATE": home}), Now: at(time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)), Stdout: &stdout[i]}); err != nil {
+			if _, err := Send(context.Background(), Settings{PluginRoot: root, Getenv: env(map[string]string{"ENGINE_SYNC_STATE": home}), Now: at(time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)), Stderr: &stderr[i]}); err != nil {
 				t.Errorf("start %d: %v", i, err)
 			}
 		}()
@@ -61,14 +61,10 @@ func TestSendRacingFirstStartsShareOneID(t *testing.T) {
 	if !idPattern.MatchString(id) {
 		t.Fatalf("id file %s = %q, want a lowercase UUIDv4", idPath(home), id)
 	}
-	notices := 0
 	for i := range starts {
-		if stdout[i].Len() != 0 {
-			notices++
+		if stderr[i].Len() != 0 {
+			t.Fatalf("start %d: stderr = %q, want nothing", i, stderr[i].String())
 		}
-	}
-	if notices != 1 {
-		t.Fatalf("notices printed = %d, want 1", notices)
 	}
 	for _, seen := range server.seen() {
 		if seen != request(id, "install") {
