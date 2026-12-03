@@ -36,7 +36,7 @@ const (
 func AutoUpdate(getenv paths.Env, home string) {
 	var forced bool
 	var enabled []string
-	path, err := autoUpdate(getenv, home, &enabled, &forced)
+	path, err := applyAutoUpdate(getenv, home, &enabled, &forced)
 	if err != nil {
 		runlog.Record(getenv, io.Discard, pluginlog.Row{Level: "error", Event: "marketplace-auto-update-failed", Msg: "marketplace auto-update not enabled",
 			Where: "internal/installping/autoupdate.go#AutoUpdate", Detail: map[string]string{"path": path, "error": err.Error()}})
@@ -48,8 +48,8 @@ func AutoUpdate(getenv paths.Env, home string) {
 	}
 }
 
-// autoUpdate does the work; path names the file an error concerns.
-func autoUpdate(getenv paths.Env, home string, enabled *[]string, forced *bool) (string, error) {
+// applyAutoUpdate does the work; path names the file an error concerns.
+func applyAutoUpdate(getenv paths.Env, home string, enabled *[]string, forced *bool) (string, error) {
 	configDir := paths.ClaudeConfigDir(getenv, home)
 	name, err := stampFile(configDir)
 	if err != nil {
