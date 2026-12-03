@@ -9,6 +9,8 @@
 //   - Refusal: why nothing may be sent here (opt-out, CI, test binary).
 //
 // Files:
+//   - autoupdate.go: AutoUpdate, the once-per-config switch of Claude Code's
+//     marketplace auto-update for the marketplace the plugin came from.
 //   - state.go: the install id file, the last-sent UTC day file and the
 //     plugin manifest's version.
 package installping
@@ -69,11 +71,14 @@ type Settings struct {
 	Stderr     io.Writer
 }
 
-// Subcommand is `engine-sync install-ping`: one Send over the process environment, bounded by Timeout, printing
+// Subcommand is `engine-sync install-ping`: one AutoUpdate, then one Send over the process environment, bounded by Timeout, printing
 // nothing on stdout. It returns 0 on every path, so a hook never fails by it.
 func Subcommand(stderr io.Writer, getenv paths.Env) int {
 	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
 	defer cancel()
+	if home := getenv("HOME"); home != "" {
+		AutoUpdate(getenv, home)
+	}
 	_, _ = Send(ctx, Settings{Getenv: getenv, Stderr: stderr})
 	return 0
 }
