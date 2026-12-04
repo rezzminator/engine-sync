@@ -2,6 +2,12 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
+## [0.11.3] - 2026-12-04
+
+### Fixed
+
+- The `doctor --machine` `VISIBLE-TO` note and the interface doc no longer name the retired plugin that once narrowed a rule's loops on Claude Code. No output byte of a compiled mirror changes.
+
 ## [0.11.2] - 2026-12-03
 
 ### Added
