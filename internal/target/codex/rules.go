@@ -17,7 +17,7 @@ type RuleSet struct {
 	Body string
 	// Scoped are the path-scoped rules' paths.
 	Scoped []string
-	// Targeted are always-on rules with a rule-control `visible-to:` key:
+	// Targeted are always-on rules with a `visible-to:` key:
 	// compiled like any other, so they reach every Codex and OpenCode loop.
 	Targeted []string
 	Broken   []string // RULE-UNREADABLE, RULE-FRONTMATTER and RULE-FENCE rows: each rule skipped

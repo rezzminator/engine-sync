@@ -127,7 +127,7 @@ func TestGlobalRulesUnreadableCommands(t *testing.T) {
 	}
 }
 
-// A rule-control rule (visible-to, no paths) stays always-on, compiles without
+// A rule carrying visible-to and no paths stays always-on, compiles without
 // its frontmatter, and doctor names the loops it over-reaches as a row, never
 // a failure: Codex and OpenCode have no per-loop delivery.
 func TestGlobalRulesVisibleTo(t *testing.T) {

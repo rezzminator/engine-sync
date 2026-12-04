@@ -18,7 +18,7 @@ type Rule struct {
 	Rel  string // below its rules directory, slash-separated
 	// Scope is the rule's `paths:` globs; nil for an always-on rule.
 	Scope []string
-	// VisibleTo reports a rule-control `visible-to:` key: it narrows the
+	// VisibleTo reports a `visible-to:` key: it narrows the
 	// rule's loops on Claude Code only.
 	VisibleTo bool
 	Body      string

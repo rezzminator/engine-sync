@@ -232,7 +232,7 @@ func rulesRows(options DoctorOptions) []Row {
 		rows = append(rows, Row{Level: LevelOK, Message: "global-rules PATH-SCOPED " + scoped + ` delivered to Codex and OpenCode as a read-on-match pointer note="neither engine has a path trigger; the loop reads the rule when it works on a matching file"`})
 	}
 	for _, targeted := range set.Targeted {
-		rows = append(rows, Row{Level: LevelOK, Message: "global-rules VISIBLE-TO " + targeted + ` delivered to every Codex and OpenCode loop note="visible-to narrows a rule on Claude Code only (rule-control); Codex and OpenCode have no per-loop delivery"`})
+		rows = append(rows, Row{Level: LevelOK, Message: "global-rules VISIBLE-TO " + targeted + ` delivered to every Codex and OpenCode loop note="visible-to narrows a rule on Claude Code only; Codex and OpenCode have no per-loop delivery"`})
 	}
 	if len(set.Body) > globalRulesBudget {
 		rows = append(rows, Row{Level: LevelWarn, Message: fmt.Sprintf("GLOBAL-BUDGET %d > %d bytes of always-on global rules, paid by every agent of every project", len(set.Body), globalRulesBudget)})
