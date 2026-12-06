@@ -64,6 +64,8 @@ func TestPluginLogContract(t *testing.T) {
 				t.Setenv("HOME", root)
 				dir = filepath.Join(root, ".local", "state")
 			}
+			runlog.SetVersion("9.9.9")
+			t.Cleanup(func() { runlog.SetVersion("") })
 			var out, stderr bytes.Buffer
 			code := cliargs.ReportFailure("fixture", false, errors.New(tc.message), &out, &stderr)
 			if code != 1 || !strings.Contains(stderr.String(), tc.message) {
@@ -87,7 +89,7 @@ func TestPluginLogContract(t *testing.T) {
 				return
 			}
 			rows := pluginLogRows(t, readDir, "errors")
-			if len(rows) != 1 || rows[0]["level"] != "error" || rows[0]["event"] != "run-failed" || rows[0]["where"] != "internal/cliargs/project.go#ReportFailure" {
+			if len(rows) != 1 || rows[0]["version"] != "9.9.9" || rows[0]["level"] != "error" || rows[0]["event"] != "run-failed" || rows[0]["where"] != "internal/cliargs/project.go#ReportFailure" {
 				t.Fatalf("wrong error row: %v", rows)
 			}
 			if tc.name == "largest" {

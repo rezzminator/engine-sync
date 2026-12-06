@@ -33,11 +33,12 @@ const (
 
 var levelFiles = map[string]string{"error": "errors.jsonl", "warning": "warnings.jsonl", "info": "info.jsonl", "debug": "debug.jsonl"}
 
-// Row is one level row. A Logger fills an empty TS with the writing time and an empty Plugin with its own name.
+// Row is one level row. A Logger fills an empty TS with the writing time and an empty Plugin and Version with its own.
 // Detail carries operational metadata only, never prompt, transcript or tool bodies.
 type Row struct {
 	TS      string `json:"ts"`
 	Plugin  string `json:"plugin"`
+	Version string `json:"version"`
 	Level   string `json:"level"`
 	Event   string `json:"event"`
 	Msg     string `json:"msg"`
@@ -68,7 +69,7 @@ func OnScreen(level string) bool {
 }
 
 // Encode renders one row with its newline, at most RowMaxBytes: an oversized row's Detail becomes
-// {truncated, bytes} (bytes: the whole row's), then Msg, Session, Where, Event and Plugin shorten in that order.
+// {truncated, bytes} (bytes: the whole row's), then Msg, Session, Where, Event and Plugin shorten in that order; Version is never shortened.
 func Encode(row Row) ([]byte, error) {
 	if _, ok := levelFiles[row.Level]; !ok {
 		return nil, fmt.Errorf("plugin log invalid level: %q", row.Level)
@@ -123,6 +124,7 @@ type held struct {
 type Logger struct {
 	mu      sync.Mutex
 	plugin  string
+	version string
 	dir     string
 	screen  io.Writer
 	now     func() time.Time
@@ -131,12 +133,16 @@ type Logger struct {
 	failing bool
 }
 
-// New is a Logger for plugin under dir ("" is logging off); screen nil is os.Stderr, now nil is time.Now.
-func New(plugin, dir string, screen io.Writer, now func() time.Time) *Logger {
+// New is a Logger for plugin at version under dir ("" is logging off); an empty version is written as "unknown",
+// screen nil is os.Stderr, now nil is time.Now.
+func New(plugin, version, dir string, screen io.Writer, now func() time.Time) *Logger {
 	if now == nil {
 		now = time.Now
 	}
-	return &Logger{plugin: plugin, dir: dir, screen: screen, now: now}
+	if version == "" {
+		version = "unknown"
+	}
+	return &Logger{plugin: plugin, version: version, dir: dir, screen: screen, now: now}
 }
 
 var loggers = struct {
@@ -146,13 +152,13 @@ var loggers = struct {
 
 // For is the process's one Logger for plugin under dir, so its held rows and failing streak span every caller;
 // screen replaces the one it had.
-func For(plugin, dir string, screen io.Writer) *Logger {
+func For(plugin, version, dir string, screen io.Writer) *Logger {
 	loggers.Lock()
 	defer loggers.Unlock()
 	key := [2]string{plugin, dir}
 	logger := loggers.by[key]
 	if logger == nil {
-		logger = New(plugin, dir, screen, nil)
+		logger = New(plugin, version, dir, screen, nil)
 		loggers.by[key] = logger
 		return logger
 	}
@@ -175,6 +181,9 @@ func (l *Logger) Record(row Row) {
 	}
 	if row.Plugin == "" {
 		row.Plugin = l.plugin
+	}
+	if row.Version == "" {
+		row.Version = l.version
 	}
 	if row.TS == "" {
 		row.TS = l.now().UTC().Format("2006-01-02T15:04:05.000Z")
@@ -202,7 +211,7 @@ func (l *Logger) Held() int {
 
 func (l *Logger) flush() {
 	if l.lost > 0 && len(l.pending) > 0 {
-		drop := Row{TS: l.pending[0].row.TS, Plugin: l.plugin, Level: "error", Event: "plugin-log-rows-dropped", Msg: fmt.Sprintf("%d unwritten %s dropped past the %d-row hold", l.lost, plural(l.lost, "row was", "rows were"), HoldRows), Where: "internal/pluginlog/pluginlog.go#Logger.flush", Detail: map[string]int{"rows": l.lost}}
+		drop := Row{TS: l.pending[0].row.TS, Plugin: l.plugin, Version: l.version, Level: "error", Event: "plugin-log-rows-dropped", Msg: fmt.Sprintf("%d unwritten %s dropped past the %d-row hold", l.lost, plural(l.lost, "row was", "rows were"), HoldRows), Where: "internal/pluginlog/pluginlog.go#Logger.flush", Detail: map[string]int{"rows": l.lost}}
 		raw, err := Encode(drop)
 		if err == nil {
 			err = l.write(held{row: drop, raw: raw})
@@ -262,7 +271,7 @@ func (l *Logger) capped(source Row, file string) error {
 		// debug.jsonl is a bounded ring: its cap row stays in the fresh debug file at debug level.
 		level, target = "debug", "debug.jsonl"
 	}
-	raw, err := Encode(Row{TS: source.TS, Plugin: l.plugin, Level: level, Event: "log-capped", Msg: fmt.Sprintf("level file exceeded %d bytes; moved aside", CapBytes), Where: "internal/pluginlog/pluginlog.go#Logger.write", Session: source.Session, Detail: map[string]string{"file": file}})
+	raw, err := Encode(Row{TS: source.TS, Plugin: l.plugin, Version: l.version, Level: level, Event: "log-capped", Msg: fmt.Sprintf("level file exceeded %d bytes; moved aside", CapBytes), Where: "internal/pluginlog/pluginlog.go#Logger.write", Session: source.Session, Detail: map[string]string{"file": file}})
 	if err != nil {
 		return err
 	}

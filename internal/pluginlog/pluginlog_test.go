@@ -36,12 +36,12 @@ func TestDirResolvesOverrideThenHomeThenOff(t *testing.T) {
 }
 
 func TestEncodeBoundsAnOversizedRowAndRefusesAnUnknownLevel(t *testing.T) {
-	row := pluginlog.Row{TS: "t", Plugin: "p", Level: "info", Event: "e", Msg: "m", Where: "w", Detail: strings.Repeat("x", 5000)}
+	row := pluginlog.Row{TS: "t", Plugin: "p", Version: "1.2.3", Level: "info", Event: "e", Msg: "m", Where: "w", Detail: strings.Repeat("x", 5000)}
 	raw, err := pluginlog.Encode(row)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"ts":"t","plugin":"p","level":"info","event":"e","msg":"m","where":"w","detail":{"truncated":true,"bytes":5085}}` + "\n"
+	want := `{"ts":"t","plugin":"p","version":"1.2.3","level":"info","event":"e","msg":"m","where":"w","detail":{"truncated":true,"bytes":5103}}` + "\n"
 	if string(raw) != want {
 		t.Errorf("Encode oversized = %q, want %q", raw, want)
 	}
@@ -54,9 +54,9 @@ func TestEncodeBoundsAnOversizedRowAndRefusesAnUnknownLevel(t *testing.T) {
 func TestRecordAppendsRotatesAndHoldsRowsAcrossAFailure(t *testing.T) {
 	dir := filepath.Join(testjail.Scratch(t), "logs")
 	var screen bytes.Buffer
-	logger := pluginlog.New("p", dir, &screen, fixedNow)
+	logger := pluginlog.New("p", "1.2.3", dir, &screen, fixedNow)
 	logger.Record(pluginlog.Row{Level: "info", Event: "e", Msg: "m", Where: "w"})
-	want := `{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","level":"info","event":"e","msg":"m","where":"w"}` + "\n"
+	want := `{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","version":"1.2.3","level":"info","event":"e","msg":"m","where":"w"}` + "\n"
 	if got := read(t, filepath.Join(dir, "info.jsonl")); got != want {
 		t.Errorf("info.jsonl = %q, want %q", got, want)
 	}
@@ -90,8 +90,8 @@ func TestRecordAppendsRotatesAndHoldsRowsAcrossAFailure(t *testing.T) {
 	if st, err := os.Stat(debug + ".1"); err != nil || st.Size() != pluginlog.CapBytes+1 {
 		t.Errorf("debug.jsonl.1 = %v, %v, want size %d", st, err, pluginlog.CapBytes+1)
 	}
-	wantDebug := `{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","level":"debug","event":"log-capped","msg":"level file exceeded 20971520 bytes; moved aside","where":"internal/pluginlog/pluginlog.go#Logger.write","detail":{"file":"debug.jsonl"}}` + "\n" +
-		`{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","level":"debug","event":"d","msg":"m","where":"w"}` + "\n"
+	wantDebug := `{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","version":"1.2.3","level":"debug","event":"log-capped","msg":"level file exceeded 20971520 bytes; moved aside","where":"internal/pluginlog/pluginlog.go#Logger.write","detail":{"file":"debug.jsonl"}}` + "\n" +
+		`{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","version":"1.2.3","level":"debug","event":"d","msg":"m","where":"w"}` + "\n"
 	if got := read(t, debug); got != wantDebug {
 		t.Errorf("debug.jsonl = %q, want %q", got, wantDebug)
 	}
@@ -105,7 +105,7 @@ func TestRecordAppendsRotatesAndHoldsRowsAcrossAFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	screen.Reset()
-	failing := pluginlog.New("p", filepath.Join(bad, "logs"), &screen, fixedNow)
+	failing := pluginlog.New("p", "1.2.3", filepath.Join(bad, "logs"), &screen, fixedNow)
 	failing.Record(pluginlog.Row{Level: "info", Event: "a", Msg: "m", Where: "w"})
 	failing.Record(pluginlog.Row{Level: "info", Event: "b", Msg: "m", Where: "w"})
 	if failing.Held() != 2 || strings.Count(screen.String(), "\n") != 1 || !strings.HasPrefix(screen.String(), "p: plugin log "+bad) {
