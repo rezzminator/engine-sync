@@ -47,6 +47,7 @@ func Main(args []string, stdout, stderr io.Writer, stdin io.Reader, release stri
 }
 
 func dispatch(args []string, stdout, stderr io.Writer, e env) int {
+	runlog.SetVersion(Version)
 	e.stderr = stderr
 	if e.notices == nil {
 		e.notices = map[string]bool{}

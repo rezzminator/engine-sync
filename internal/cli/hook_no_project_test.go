@@ -114,10 +114,13 @@ func TestHookRootFailuresStillReport(t *testing.T) {
 				found := false
 				for _, line := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
 					var row struct {
-						Level, Event, Where, Msg string
+						Version, Level, Event, Where, Msg string
 					}
 					if err := json.Unmarshal(line, &row); err != nil {
 						t.Fatal(err)
+					}
+					if row.Version != Version {
+						t.Errorf("hook row version = %q, want %q: %s", row.Version, Version, line)
 					}
 					if row.Level == "error" && row.Event == "hook-step-failed" && strings.HasSuffix(strings.ToLower(row.Where), "#"+step) && strings.Contains(row.Msg, want) {
 						found = true

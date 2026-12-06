@@ -14,11 +14,17 @@ import (
 	"github.com/rezzminator/engine-sync/internal/pluginlog"
 )
 
+// version is the running build's version, stamped on every row; "" reads as "unknown" (the library's rule).
+var version string
+
+// SetVersion hands the build's version to every row written after it; the CLI calls it once per run, first.
+func SetVersion(v string) { version = v }
+
 // Record writes row through the process's engine-sync Logger. get is the command's environment; nil uses the paths
 // facade's process reader. It prints no row line: callers print their own error lines, and the library says a failing
 // streak once on stderr.
 func Record(get paths.Env, stderr io.Writer, row pluginlog.Row) {
-	pluginlog.For("engine-sync", LogDir(get), stderr).Record(row)
+	pluginlog.For("engine-sync", version, LogDir(get), stderr).Record(row)
 }
 
 // LogDir is the folder every row of this plugin lands in; "" is logging off.
@@ -54,7 +60,7 @@ func buildWarningRow(outcome ProjectOutcome, where string) pluginlog.Row {
 	row := pluginlog.Row{Level: "debug", Event: "build-warning", Msg: fmt.Sprintf("%s reported %d warnings", outcome.Action, len(outcome.Warnings)), Where: where, Session: outcome.Session}
 	count, warnings := len(outcome.Warnings), outcome.Warnings
 	// json.Marshal escapes HTML, so it is never shorter than pluginlog.Encode: the measure is conservative.
-	wire := pluginlog.Row{TS: "2006-01-02T15:04:05.000Z", Plugin: "engine-sync", Level: row.Level, Event: row.Event, Msg: row.Msg, Where: row.Where, Session: row.Session}
+	wire := pluginlog.Row{TS: "2006-01-02T15:04:05.000Z", Plugin: "engine-sync", Version: wireVersion(), Level: row.Level, Event: row.Event, Msg: row.Msg, Where: row.Where, Session: row.Session}
 	fits := func(detail map[string]any) bool {
 		wire.Detail = detail
 		raw, err := json.Marshal(wire)
@@ -168,4 +174,12 @@ func RecordOutcome(get paths.Env, stderr io.Writer, outcome ProjectOutcome) {
 	for _, row := range OutcomeRows(outcome) {
 		Record(get, stderr, row)
 	}
+}
+
+// wireVersion is the version text a row carries, for the size measure.
+func wireVersion() string {
+	if version == "" {
+		return "unknown"
+	}
+	return version
 }
