@@ -91,7 +91,7 @@ func TestAuditCWDDiscovery(t *testing.T) {
 			putProjectFile(t, root, "CLAUDE.md", "Sample\n")
 			auditOK(t, e, "build")
 			if form != "machine marker" {
-				if _, err := os.Stat(filepath.Join(root, ".codex", "config.toml")); err != nil {
+				if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -113,7 +113,7 @@ func TestAuditCWDDiscovery(t *testing.T) {
 				}
 				e.stdin = strings.NewReader(`{}`)
 				auditOK(t, e, "hook", "claude", "stop")
-				if _, err = os.Stat(filepath.Join(root, ".codex", "config.toml")); err != nil {
+				if _, err = os.Stat(filepath.Join(root, "AGENTS.md")); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -579,6 +579,9 @@ func TestAuditSourceAndJSONCFailures(t *testing.T) {
 			root := testjail.Scratch(t)
 			putProjectFile(t, root, "CLAUDE.md", "Sample\n")
 			putProjectFile(t, root, ".claude/agents/reader.md", auditAgent)
+			if form == "unparseable jsonc" || form == "unparseable mcp" {
+				putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"native"}`)
+			}
 			switch form {
 			case "device source":
 				if err := os.Symlink("/dev/zero", filepath.Join(root, ".claude", "agents", "zero.md")); err != nil {

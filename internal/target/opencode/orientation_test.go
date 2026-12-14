@@ -109,6 +109,7 @@ func TestOpenCodeNativeOrientationChecksNoAGENTS(t *testing.T) {
 	writeOpenCodeFixture(t, filepath.Join(root, "CLAUDE.md"), "# Fixture\n")
 	writeOpenCodeFixture(t, filepath.Join(root, ".claude", "agents", "clerk.md"), "---\ndescription: Clerk.\n---\nClerk.\n")
 	writeOpenCodeFixture(t, rule, "Always.\n")
+	writeOpenCodeFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"orientation":"native"}`)
 	if result, err := codex.Build(codex.Options{Root: root, Home: home}); err != nil || !result.OK {
 		t.Fatalf("codex build: result=%#v err=%v", result, err)
 	}

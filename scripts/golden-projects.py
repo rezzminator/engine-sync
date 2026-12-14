@@ -25,8 +25,8 @@ for orientation, golden in goldens:
     jail = Path(temporary)
     shutil.copytree(fixture / 'input', jail, dirs_exist_ok=True)
     root, home = jail / 'project', jail / 'home'
-    if orientation != 'native':
-        # Native is the default; compiled is set in the copied project's configuration.
+    if orientation != 'compiled':
+        # Compiled is the default; native is set in the copied project's configuration.
         config = root / '.claude' / 'engine-sync.json'
         text = config.read_text().lstrip() if config.exists() else '{"version":1}'
         if not text.startswith('{'):

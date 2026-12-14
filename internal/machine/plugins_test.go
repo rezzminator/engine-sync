@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rezzminator/engine-sync/internal/artifact"
 	"github.com/rezzminator/engine-sync/internal/config"
 )
 
@@ -29,6 +30,7 @@ func pluginHome(t *testing.T) (home, repo string) {
 		filepath.Join(root, "commands", "doctor.md"):                        "---\ndescription: Meter.\n---\nAsk flights:lander, read ${CLAUDE_PLUGIN_ROOT}/x.\n",
 		filepath.Join(root, "skills", "inventory", "SKILL.md"):              "---\nname: inventory\ndescription: Count.\n---\nRun ${CLAUDE_PLUGIN_ROOT}/skills/inventory/inventory.py for flights:lander.\n",
 		filepath.Join(root, "skills", "inventory", "inventory.py"):          "print(1)\n",
+		filepath.Join(claude, "rules", "r.md"):                              "Spawn flights:lander, never flights:lander-x.\n",
 		filepath.Join(claude, "commands", "tidy.md"):                        "---\ndescription: Tidy.\n---\nTidy up; then /flights:doctor.\n",
 		filepath.Join(repo, "agents", "gamma.md"):                           "---\nname: gamma\ndescription: Gamma role.\nmodel: sonnet\neffort: medium\n---\n\nGamma body; call flights:lander.\n",
 	} {
@@ -85,6 +87,11 @@ func TestPluginTwinsCompileForCodexAndOpenCode(t *testing.T) {
 		if got, expected := files[path], strings.ReplaceAll(body, "{root}", root); got != expected {
 			t.Fatalf("%s\n got %q\nwant %q", path, got, expected)
 		}
+	}
+	// A global rule names a plugin agent by its role; an id that only prefixes one stays.
+	block := artifact.RulesBegin + "\n<!-- rule: ~/.claude/rules/r.md -->\nSpawn flights-lander, never flights:lander-x.\n" + artifact.RulesEnd + "\n"
+	if got := files[filepath.Join(home, ".codex", "AGENTS.md")]; got != block {
+		t.Fatalf("Codex AGENTS.md\n got %q\nwant %q", got, block)
 	}
 	if got := files[filepath.Join(home, ".claude", "agents", "gamma.md")]; got != "-> "+filepath.Join(repo, "agents", "gamma.md") {
 		t.Fatalf("machine agent Claude link = %q", got)

@@ -145,7 +145,7 @@ func defaultModelMap() map[string]string { return map[string]string{} }
 func Default() Config {
 	cfg := Config{
 		Version:     1,
-		Orientation: OrientationNative,
+		Orientation: OrientationCompiled,
 		Codex: Codex{
 			GlobalCommands:  true,
 			Hooks:           true,

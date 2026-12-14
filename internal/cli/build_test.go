@@ -145,6 +145,7 @@ func TestReviewProjectUsageAndFailures(t *testing.T) {
 		}
 	}
 	// Native: a hand-written AGENTS.md is read in place of the source, never a conflict.
+	putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"native"}`)
 	var out, errOut bytes.Buffer
 	wantOut := "write " + filepath.Join(root, ".codex", "config.toml") + " \nwrite " + filepath.Join(root, ".opencode", "opencode.jsonc") + " \n"
 	wantErr := "engine-sync codex: warning: ORIENTATION " + filepath.Join(root, "AGENTS.md") + " is hand-written: Codex and OpenCode read it in place of CLAUDE.md\n"
@@ -270,6 +271,7 @@ func TestProjectPluginLogOutcomes(t *testing.T) {
 			root, home, logs := testjail.Scratch(t), testjail.Scratch(t), testjail.Scratch(t)
 			putProjectFile(t, root, "CLAUDE.md", "# Sample\n")
 			if tc.conflict {
+				putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"native"}`)
 				putProjectFile(t, root, ".codex/config.toml", "project_doc_fallback_filenames = [\"GUIDE.md\"]\n")
 			}
 			e := env{sessionID: "s1", get: func(k string) string {

@@ -94,7 +94,7 @@ engine-sync config schema
 | `codex.review.slotPrompt` | `""` | Optional scope prompt for the effort slot. |
 | `machine.sourceAgentsDir` | `"agents"` | Agents directory relative to an explicit source repository. |
 | `machine.agentMarkerDir` | `""` | Marker source directory; empty derives from the source. |
-| `orientation` | `"native"` | Project and global file. `"native"` or `"compiled"`; any other value is the configuration error `orientation "X" must be "native" or "compiled"`. How a project's `CLAUDE.md` reaches Codex and OpenCode; see [Project orientation](#project-orientation). |
+| `orientation` | `"compiled"` | Project and global file. `"native"` or `"compiled"`; any other value is the configuration error `orientation "X" must be "native" or "compiled"`. How a project's `CLAUDE.md` reaches Codex and OpenCode; see [Project orientation](#project-orientation). |
 | `codex.hooks` | `true` | Carry the project's `.claude/settings.json` `hooks` into `.codex/hooks.json`; `false` writes nothing and retires an owned file. See [Project hooks](#project-hooks). |
 | `codex.globalCommands` | `true` | Include machine Claude commands in the project mirror. A machine policy or targets that do not resolve, or a refused global root, is a `global commands: …` problem of the run (exit 1, 2 or 75 when the project passed); the project is still built or checked. |
 | `agents.passthroughKeys` | `[]` | Extra agent frontmatter keys this host accepts without an `UNKNOWN-KEY` warning. |
@@ -288,16 +288,16 @@ Under `"orientation": "compiled"`, Codex reads the `AGENTS.md` chain, repository
 
 ## Project orientation
 
-`orientation` (global or project file) is `"native"` (default) or `"compiled"`; the mode is decided once per run and every target follows it.
+`orientation` (global or project file) is `"compiled"` (default) or `"native"`; the mode is decided once per run and every target follows it.
 
-Native: engine-sync writes no project `AGENTS.md`. Codex reads `CLAUDE.md` through its `project_doc_fallback_filenames` setting, which engine-sync writes into the project's `.codex/config.toml` as an owned fenced region at the very top of the file (before the first table), creating the file when absent and preserving every other byte; OpenCode reads `CLAUDE.md` natively. Codex honours a project's `.codex/config.toml` only in a trusted project, so an untrusted project gets no orientation in Codex. Generated role files, agent preambles and command and skill bodies name `CLAUDE.md` where compiled mode names the project's `AGENTS.md`, and the size check (`AGENTS-BUDGET`) measures each project's `CLAUDE.md` chain against the same limit.
+Native (opt-in, `"orientation": "native"`): engine-sync writes no project `AGENTS.md`. Codex reads `CLAUDE.md` through its `project_doc_fallback_filenames` setting, which engine-sync writes into the project's `.codex/config.toml` as an owned fenced region at the very top of the file (before the first table), creating the file when absent and preserving every other byte; OpenCode reads `CLAUDE.md` natively. Codex honours a project's `.codex/config.toml` only in a trusted project, so an untrusted project gets no orientation in Codex. Generated role files, agent preambles and command and skill bodies name `CLAUDE.md` where compiled mode names the project's `AGENTS.md`, and the size check (`AGENTS-BUDGET`) measures each project's `CLAUDE.md` chain against the same limit.
 
 - An `AGENTS.md` carrying engine-sync's marker is retired by the build (an `ORPHAN` row in `plan` and `check`).
 - A hand-written `AGENTS.md` is never touched and never a conflict; `plan` and `doctor` print one `ORIENTATION` row naming it, since Codex and OpenCode read it in place of `CLAUDE.md`.
 - A hand-written top-level `project_doc_fallback_filenames` that already lists `CLAUDE.md` is in sync and nothing is written; one that does not list it is a `CONFLICT` naming the key, the file untouched, every other output still written.
 - Native does not carry `@file` imports, project rule files (`.claude/rules`), the Codex root adapter (`codex.rootAdapter`) or the Codex model and command name rewrites inside the orientation text. When a project has rule files or a non-default root adapter, `plan` and `doctor` print one `ORIENTATION` row saying `"orientation": "compiled"` carries them; the Stop hook stays silent about it.
 
-Compiled: `AGENTS.md` is compiled from `CLAUDE.md`, rules appended (§ Project rules), the root adapter applied (§ Policy resolution and schemas); the fenced region is removed from `.codex/config.toml`. To keep what native does not carry, set `"orientation": "compiled"`.
+Compiled: `AGENTS.md` is compiled from `CLAUDE.md`, rules appended (§ Project rules), the root adapter applied (§ Policy resolution and schemas); the fenced region is removed from `.codex/config.toml`. Compiled is the default because native never gets project rules or the Codex adapter to Codex and OpenCode sessions; native stays the opt-in.
 
 Machine scope (Codex homes, machine rules, machine skills and command mirrors) is the same in both modes.
 

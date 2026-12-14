@@ -92,6 +92,7 @@ func nativeFixture(t *testing.T) (root, home, hand string) {
 	writeCodexFixture(t, filepath.Join(root, ".claude", "rules", "always.md"), "Always.\n")
 	writeCodexFixture(t, filepath.Join(root, ".claude", "agents", "clerk.md"), "---\ndescription: Clerk.\n---\nClerk.\n")
 	writeCodexFixture(t, filepath.Join(root, ".mcp.json"), `{"mcpServers":{"fixture":{"command":"app","args":["mcp"]}}}`)
+	writeCodexFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"orientation":"native"}`)
 	hand = "model = \"x\"\n\n[profiles.a]\nmodel = \"y\"\n"
 	writeCodexFixture(t, filepath.Join(root, ".codex", "config.toml"), hand)
 	return root, home, hand
@@ -213,6 +214,7 @@ func TestNativeBudgetMeasuresCLAUDE(t *testing.T) {
 	root, home := testjail.Scratch(t), testjail.Scratch(t)
 	writeCodexFixture(t, filepath.Join(root, "CLAUDE.md"), "# Root fixture orientation\n")
 	writeCodexFixture(t, filepath.Join(root, "app", "CLAUDE.md"), "# App\n")
+	writeCodexFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"orientation":"native"}`)
 	for _, tc := range []struct {
 		limit int
 		want  []string

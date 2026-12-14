@@ -6,7 +6,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 
 - binary: the Go program behind every command in `docs/interface.md` § Commands · `cmd/engine-sync/` · contract `docs/interface.md`
 - configuration: validated project `.claude/engine-sync.json` and global `~/.claude/engine-sync.json`, with provenance and schema · `internal/config/`
-- orientation: the configuration key naming the project file Codex and OpenCode read first — `native`, the default: `CLAUDE.md`, reached by Codex through `project_doc_fallback_filenames`, no `AGENTS.md` written; `compiled`: `AGENTS.md` compiled from `CLAUDE.md` · `internal/config/orientation.go` · contract `docs/interface.md`
+- orientation: the configuration key naming the project file Codex and OpenCode read first — `compiled`, the default: `AGENTS.md` compiled from `CLAUDE.md`, its `.claude/rules` and `codex.rootAdapter`; `native`, opt-in: `CLAUDE.md`, reached by Codex through `project_doc_fallback_filenames`, no `AGENTS.md` written, no rules or adapter carried · `internal/config/orientation.go` · contract `docs/interface.md`
 - source model: one Claude parser and discovery, shared across targets · `internal/source/`
 - declaration: a machine agent source carrying `from:` · `internal/source/declarations.go` · contract `docs/interface.md` § Declarations
 - shared file: an `.md` below a subdirectory of the source agents directory, layered into a declaration through `extends` · `internal/source/declarations.go` · contract `docs/interface.md` § Declarations

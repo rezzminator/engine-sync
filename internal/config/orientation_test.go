@@ -7,7 +7,8 @@ func TestOrientationFile(t *testing.T) {
 		orientation, file string
 		compiled          bool
 	}{
-		{Default().Orientation, "CLAUDE.md", false},
+		{Default().Orientation, "AGENTS.md", true},
+		{OrientationNative, "CLAUDE.md", false},
 		{OrientationCompiled, "AGENTS.md", true},
 	} {
 		cfg := Default()

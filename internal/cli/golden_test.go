@@ -103,12 +103,12 @@ func collectGoldenArtifacts(t *testing.T, root, home string) map[string]goldenAr
 // writes the same two.
 var goldenOrientations = []struct{ orientation, golden string }{{"compiled", "artifacts.json"}, {"native", "artifacts-native.json"}}
 
-// setGoldenOrientation sets "orientation": "compiled" in the copied project's
+// setGoldenOrientation sets "orientation": "native" in the copied project's
 // configuration, created when the fixture has none, as scripts/golden-projects.py
-// does; native is the default and changes nothing.
+// does; compiled is the default and changes nothing.
 func setGoldenOrientation(t *testing.T, root, orientation string) {
 	t.Helper()
-	if orientation == "native" {
+	if orientation == "compiled" {
 		return
 	}
 	path := filepath.Join(root, ".claude", "engine-sync.json")

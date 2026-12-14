@@ -1,8 +1,8 @@
 package config
 
-// Orientation values: native, the default, has Codex read each project's
-// CLAUDE.md through project_doc_fallback_filenames and writes no AGENTS.md;
-// compiled writes AGENTS.md from CLAUDE.md, its rules and codex.rootAdapter.
+// Orientation values: compiled, the default, writes AGENTS.md from CLAUDE.md,
+// its rules and codex.rootAdapter; native, the opt-in, has Codex read each
+// project's CLAUDE.md through project_doc_fallback_filenames and writes no AGENTS.md.
 const (
 	OrientationNative   = "native"
 	OrientationCompiled = "compiled"

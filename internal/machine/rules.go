@@ -62,7 +62,10 @@ func loadGlobalRules(home, claudeDir string, policy config.Config) (globalRules,
 	if err != nil {
 		return globalRules{}, err
 	}
-	transform, problems, warnings := codex.RuleTransform(filepath.Join(claudeDir, "commands"), policy)
+	// The plugin agent roster the agent and command twins use, so a rule names
+	// "flights:lander" by its Codex role "flights-lander" too.
+	roster := source.LoadMachineCommands(home, home, false, []string{claudeDir}, policy).AgentRoster
+	transform, problems, warnings := codex.RuleTransform(filepath.Join(claudeDir, "commands"), roster, policy)
 	if len(problems) != 0 {
 		return globalRules{}, fmt.Errorf("read the /command roster for rules: %s", strings.Join(problems, "; "))
 	}
