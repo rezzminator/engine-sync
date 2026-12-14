@@ -37,6 +37,9 @@
             "globalCommands": {
               "type": "boolean"
             },
+            "hooks": {
+              "type": "boolean"
+            },
             "modelMap": {
               "additionalProperties": {
                 "type": "string"
@@ -165,6 +168,9 @@
           },
           "type": "object"
         },
+        "orientation": {
+          "type": "string"
+        },
         "rewrites": {
           "items": {
             "additionalProperties": false,
@@ -237,6 +243,9 @@
           "type": "array"
         },
         "globalCommands": {
+          "type": "boolean"
+        },
+        "hooks": {
           "type": "boolean"
         },
         "modelMap": {
@@ -440,6 +449,9 @@
         }
       },
       "type": "object"
+    },
+    "orientation": {
+      "type": "string"
     },
     "rewrites": {
       "items": {

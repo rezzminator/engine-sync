@@ -15,6 +15,15 @@ func Execute(p source.Project, cfg config.Config, mode reconcile.Mode,
 	render func(source.Project, config.Config) ([]artifact.Artifact, []diag.Diagnostic),
 	roots func(source.Project, config.Config) []artifact.Root,
 	validate func([]artifact.Artifact) []diag.Diagnostic) (reconcile.Result, bool) {
+	return ExecuteAdopting(p, cfg, mode, "", render, roots, validate)
+}
+
+// ExecuteAdopting is Execute with the project's --adopt: a non-empty adoptDir
+// moves an unowned regular file at a whole-file output's path there.
+func ExecuteAdopting(p source.Project, cfg config.Config, mode reconcile.Mode, adoptDir string,
+	render func(source.Project, config.Config) ([]artifact.Artifact, []diag.Diagnostic),
+	roots func(source.Project, config.Config) []artifact.Root,
+	validate func([]artifact.Artifact) []diag.Diagnostic) (reconcile.Result, bool) {
 	artifacts, diagnostics := render(p, cfg)
 	result := reconcile.Result{}
 	diagnostics = append(diagnostics, validate(artifacts)...)
@@ -82,7 +91,16 @@ func Execute(p source.Project, cfg config.Config, mode reconcile.Mode,
 			}
 		}
 	}
-	reconciled := reconcile.Run(artifacts, mode, managed)
+	var reconciled reconcile.Result
+	if adoptDir == "" {
+		reconciled = reconcile.Run(artifacts, mode, managed)
+	} else {
+		var err error
+		if reconciled, err = reconcile.RunAdopting(artifacts, mode, managed, p.Root, adoptDir); err != nil {
+			result.Problems = append(result.Problems, err.Error())
+			return result, false
+		}
+	}
 	result.Warnings = append(result.Warnings, reconciled.Warnings...)
 	result.Problems = append(result.Problems, reconciled.Problems...)
 	result.Rebuildable = reconciled.Rebuildable

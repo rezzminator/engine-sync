@@ -89,6 +89,9 @@ func renderMCP(root string, model *claudesource.Project, current string) (mcpRes
 		}
 		if server.URL != "" {
 			lines = append(lines, "url = "+tomlString(server.URL))
+			if strings.TrimSpace(server.HeadersHelper) != "" {
+				lines = append(lines, "http_headers_helper = "+tomlString(server.HeadersHelper))
+			}
 		}
 		if len(server.Env) > 0 {
 			keys := make([]string, 0, len(server.Env))

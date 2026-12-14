@@ -91,3 +91,22 @@ func TestManagedByReadsOnlyTheLineAfterTheHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestClaimsReadsTheDescriptionOfAJSONFile(t *testing.T) {
+	line := `  "description": "` + Line(".claude/settings.json") + `",`
+	tests := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"marker in the first key", "{\n" + line + "\n  \"hooks\": {}\n}\n", true},
+		{"hand-written description", "{\n  \"description\": \"mine\",\n  \"hooks\": {}\n}\n", false},
+		{"marker one line later", "{\n  \"hooks\": {},\n" + line + "\n}\n", false},
+		{"marker without the opening brace", line + "\n", true},
+	}
+	for _, tc := range tests {
+		if got := Claims(tc.text); got != tc.want {
+			t.Errorf("%s: Claims(%q) = %v, want %v", tc.name, tc.text, got, tc.want)
+		}
+	}
+}

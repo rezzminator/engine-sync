@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Capture compiler-owned files and links using an explicitly selected producer."""
+"""Capture compiler-owned files and links using an explicitly selected producer,
+once per orientation: golden/artifacts.json compiled, golden/artifacts-native.json native."""
 import argparse
 import base64
 import json
@@ -17,10 +18,21 @@ args = parser.parse_args()
 fixture = Path(__file__).resolve().parent.parent / 'testdata/projects' / args.fixture
 scratch = Path(os.environ.get('TMPDIR','/tmp'))
 scratch.mkdir(parents=True, exist_ok=True)
-with tempfile.TemporaryDirectory(prefix='golden-', dir=scratch) as temporary:
+# The orientation each golden is produced under; internal/cli/golden_test.go reads the same two.
+goldens = [('compiled', 'artifacts.json'), ('native', 'artifacts-native.json')]
+for orientation, golden in goldens:
+  with tempfile.TemporaryDirectory(prefix='golden-', dir=scratch) as temporary:
     jail = Path(temporary)
     shutil.copytree(fixture / 'input', jail, dirs_exist_ok=True)
     root, home = jail / 'project', jail / 'home'
+    if orientation != 'native':
+        # Native is the default; compiled is set in the copied project's configuration.
+        config = root / '.claude' / 'engine-sync.json'
+        text = config.read_text().lstrip() if config.exists() else '{"version":1}'
+        if not text.startswith('{'):
+            raise SystemExit(f'{config} is not a JSON object')
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"orientation":"' + orientation + '",' + text[1:])
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(('ENGINE_SYNC_', 'XDG_', 'CLAUDE_', 'CODEX_'))}
     env.update(HOME=str(home), TMPDIR=str(scratch),
@@ -39,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix='golden-', dir=scratch) as temporary:
         for path in sorted(surface.rglob('*')):
             name = path.relative_to(surface).as_posix()
             include = label == 'project' and (path.name == 'AGENTS.md' or
-                      name.startswith(('.codex/', '.opencode/')))
+                      name.startswith(('.agents/', '.codex/', '.opencode/')))
             include |= label == 'home'
             if not include or path.is_dir() and not path.is_symlink():
                 continue
@@ -56,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix='golden-', dir=scratch) as temporary:
                     # Not text: its exact bytes, base64, as internal/cli/golden_test.go records them.
                     artifact = {'kind': 'bytes', 'content': base64.b64encode(path.read_bytes()).decode(), 'mode': mode}
             artifacts[label + '/' + name] = artifact
-    output = fixture / 'golden/artifacts.json'
+    output = fixture / 'golden' / golden
     output.parent.mkdir(exist_ok=True)
     output.write_text(json.dumps(artifacts, indent=2, sort_keys=True, ensure_ascii=False) + '\n')
-    print(f'{args.fixture}: {len(artifacts)} artifacts; producer {args.binary.name}')
+    print(f'{args.fixture} {orientation}: {len(artifacts)} artifacts; producer {args.binary.name}')

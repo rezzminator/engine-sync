@@ -146,7 +146,8 @@ func hookNotice(stdout, stderr io.Writer, message string) {
 }
 
 // InScope reports whether a project opted in: it carries the compiler's
-// configuration, or an output already holds a generated marker.
+// configuration, an output already holds a generated marker, or its
+// .codex/config.toml opens with native orientation's owned region.
 func InScope(root string) (bool, error) {
 	for _, rel := range []string{config.RelPath, config.LegacyRelPath} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
@@ -167,7 +168,11 @@ func InScope(root string) (bool, error) {
 			return true, nil
 		}
 	}
-	return false, nil
+	raw, err := paths.ReadHeader(filepath.Join(root, ".codex", "config.toml"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("read %s: %w", filepath.Join(root, ".codex", "config.toml"), err)
+	}
+	return strings.HasPrefix(string(raw), artifact.DocFallbackBegin+"\n"), nil
 }
 
 // DirtyFlag is the project's flag under {engine-sync state}/dirty: the

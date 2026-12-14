@@ -6,13 +6,13 @@ import (
 	"github.com/rezzminator/engine-sync/internal/cliargs"
 	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/diag"
-	"github.com/rezzminator/engine-sync/internal/engine"
 	"github.com/rezzminator/engine-sync/internal/machine"
 	"github.com/rezzminator/engine-sync/internal/pluginlog"
 	"github.com/rezzminator/engine-sync/internal/reconcile"
 	"github.com/rezzminator/engine-sync/internal/runlog"
 	"github.com/rezzminator/engine-sync/internal/target"
 	"io"
+	"time"
 )
 
 func runProjectTargets(action string, args []string, stdout, stderr io.Writer, e env, filter string) int {
@@ -42,7 +42,7 @@ func runProjectTargets(action string, args []string, stdout, stderr io.Writer, e
 	if err == nil {
 		var value config.Config
 		value, err = cfg.WithCodexOverrides(o.CLIOverrides)
-		value.Disabled = disabled // OpenCode's AGENTS.md check reads Codex's switch
+		value.Disabled = disabled // OpenCode's compiled AGENTS.md check reads Codex's switch
 		cfg = &value
 	}
 	if err == nil {
@@ -60,6 +60,10 @@ func runProjectTargets(action string, args []string, stdout, stderr io.Writer, e
 		mode = reconcile.Plan
 	}
 	roots := []string{o.Root}
+	adoptDir := ""
+	if selected.Adopt {
+		adoptDir = machine.AdoptDir(e.state(o.Home), time.Now())
+	}
 	combined := diag.Report{OK: true, Skipped: skipped}
 
 	// The global-commands step is optional: its failure (a machine policy or
@@ -82,7 +86,7 @@ func runProjectTargets(action string, args []string, stdout, stderr io.Writer, e
 	}
 	code, err = guarded(e, roots, mode == reconcile.Build, func() int {
 		for _, t := range targets {
-			r, pass := engine.Execute(*p, *cfg, mode, t.Render, t.Roots, t.Validate)
+			r, pass := target.ExecuteProject(t, *p, *cfg, mode, adoptDir)
 			if mode == reconcile.Plan {
 				repair := map[string]bool{}
 				for _, s := range r.Rebuildable {

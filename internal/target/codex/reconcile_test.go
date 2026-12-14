@@ -94,6 +94,7 @@ func TestRebuildableMirrorProblems(t *testing.T) {
 			"---\ndescription: Agent.\n---\nAgent.\n")
 	}
 	writeCodexFixture(t, filepath.Join(root, ".claude", "commands", "c.md"), "Command.\n")
+	compiledOrientation(t, root)
 	if result, err := Build(Options{Root: root, Home: home}); err != nil || !result.OK {
 		t.Fatalf("seed build: %#v, %v", result, err)
 	}

@@ -78,8 +78,9 @@ type Project struct {
 	// entry; a project with none has no key.
 	Rules map[string][]Rule
 	// RulesFailed names, keyed the same, the problem that kept a project's
-	// rules from loading: its AGENTS.md cannot compile without them, and the
-	// Codex render reports it there, costing that AGENTS.md alone.
+	// rules from loading: a compiled AGENTS.md cannot compile without them,
+	// and the Codex render reports it there, costing that AGENTS.md alone;
+	// native orientation names it in its rules row.
 	RulesFailed        map[string]string
 	Problems, Warnings []string
 	// Plugins are the resolved Claude plugins of machine.plugins;
@@ -173,6 +174,7 @@ func LoadProject(root, home string, cfg config.Config) Project {
 		}
 	}
 	_, _, _ = p.Servers(filepath.Join(root, ".mcp.json"))
+	_, _, _ = p.Hooks() // snapshot settings.json before the project freezes
 	for _, name := range cfg.OpenCode.MirrorFiles {
 		_, _ = p.Read(filepath.Join(root, name))
 	}

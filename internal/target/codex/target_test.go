@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"encoding/json"
 	"github.com/rezzminator/engine-sync/internal/artifact"
 	"github.com/rezzminator/engine-sync/internal/config"
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
@@ -20,6 +21,27 @@ func containsFinding(items []string, needle string) bool {
 		}
 	}
 	return false
+}
+
+// compiledOrientation sets "orientation": "compiled" in root's project
+// config, written when absent: the test drives the compiled AGENTS.md.
+func compiledOrientation(t *testing.T, root string) {
+	t.Helper()
+	path := filepath.Join(root, ".claude", "engine-sync.json")
+	object := map[string]any{"version": 1}
+	if raw, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(raw, &object); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	object["orientation"] = config.OrientationCompiled
+	raw, err := json.Marshal(object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCodexFixture(t, path, string(raw))
 }
 
 func writeCodexFixture(t *testing.T, path, content string) {
@@ -158,6 +180,7 @@ func TestCodexGlobalCommandsUnresolvedMachineKeepsTheProjectResult(t *testing.T)
 	machine := filepath.Join(home, ".claude", "engine-sync.json")
 	writeCodexFixture(t, machine, `{bad`)
 	policy := config.Default()
+	policy.Orientation = config.OrientationCompiled
 	result, err := RunProject(Options{Root: root, Home: home, Mode: ModeBuild, Config: &policy})
 	want := []string{"global commands: parse config " + machine + ": invalid character 'b' looking for beginning of value"}
 	if err != nil || result.OK || !reflect.DeepEqual(result.Problems, want) || result.Wrote != 1 {
@@ -287,6 +310,7 @@ func TestCommandSwapNeverRewritesASlashContinuedPath(t *testing.T) {
 		filepath.Join(root, "CLAUDE.md"),
 		"# Fixture\n\nTUI renders on /dev/tty. Use `/dev build app` for anything the pipeline reads.\n",
 	)
+	compiledOrientation(t, root)
 	result, err := RunProject(Options{Root: root, Home: home, Mode: ModeBuild})
 	if err != nil || !result.OK {
 		t.Fatalf("build: result=%#v err=%v", result, err)
@@ -369,6 +393,7 @@ func TestDanglingGlobalCommandIsHonestAndCheckWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	compiledOrientation(t, root)
 	build, err := RunProject(Options{Root: root, Home: home, Mode: ModeBuild})
 	if err != nil {
 		t.Fatalf("build: %v", err)
@@ -465,6 +490,7 @@ func TestIncumbentUnionFixtureBuildThenReadOnlyCheck(t *testing.T) {
 		`{"mcpServers":{"fixture":{"command":"app","args":["mcp"],"future":true}}}`,
 	)
 
+	writeCodexFixture(t, config.MachinePath(home), `{"version":1,"orientation":"compiled"}`) // a legacy project file cannot set it
 	build, err := RunProject(Options{Root: root, Home: home, Mode: ModeBuild})
 	if err != nil || !build.OK {
 		t.Fatalf("build: result=%#v err=%v", build, err)
@@ -553,8 +579,8 @@ func TestIncumbentUnionFixtureBuildThenReadOnlyCheck(t *testing.T) {
 	) {
 		t.Fatalf("excluded command exists: %v", err)
 	}
-	if target, err := os.Readlink(filepath.Join(root, ".codex", "skills", "native")); err != nil || target == "" {
-		t.Fatalf("native skill link: target=%q err=%v", target, err)
+	if target, err := os.Readlink(filepath.Join(root, ".agents", "skills")); err != nil || target != "../.claude/skills" {
+		t.Fatalf("native skills link: target=%q err=%v", target, err)
 	}
 	assertCodexContains(t, filepath.Join(home, ".codex", "prompts", "side.md"), "name: side")
 	if _, err := os.Stat(filepath.Join(home, ".codex", "skills", "side", "SKILL.md")); !os.IsNotExist(err) {
@@ -607,6 +633,7 @@ func TestReconcileFindingsAreNamedAndNonDestructive(t *testing.T) {
 		home := testjail.Scratch(t)
 		writeCodexFixture(t, filepath.Join(root, "CLAUDE.md"), "# Fixture\n")
 
+		compiledOrientation(t, root)
 		if result, err := RunProject(Options{Root: root, Home: home, Mode: ModeBuild}); err != nil || !result.OK {
 			t.Fatalf("seed build: result=%#v err=%v", result, err)
 		}
@@ -672,6 +699,7 @@ func TestWorkbenchRootIgnoresGlobalCommands(t *testing.T) {
 	sentinel := filepath.Join(home, ".codex", "prompts", "kept.md")
 	body := generatedHeader("fixture") + "\nKept.\n"
 	writeCodexFixture(t, sentinel, body)
+	compiledOrientation(t, root)
 	result, err := Build(Options{Root: root, Home: home})
 	if err != nil || !result.OK {
 		t.Fatalf("build=%#v err=%v", result, err)

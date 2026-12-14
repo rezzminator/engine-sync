@@ -83,6 +83,12 @@ func Prepare(outputs []artifact.Artifact, managed ...[]artifact.Root) ([]artifac
 		problems = append(problems, p...)
 		if len(p) > 0 {
 			outputs[i].Kept = &artifact.SourceLink{Path: a.Source}
+			for _, problem := range p {
+				if a.KeptReason != nil && a.KeptReason(problem) != "" {
+					outputs[i].Kept.Reason = a.KeptReason(problem)
+					break
+				}
+			}
 			continue
 		}
 		outputs[i].Content = content

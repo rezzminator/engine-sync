@@ -26,10 +26,13 @@ type Config struct {
 	Codex           Codex    `json:"codex"`
 	OpenCode        OpenCode `json:"opencode"`
 	WorkbenchMarker string   `json:"workbenchMarker"`
-	MCP             MCP      `json:"mcp"`
-	Machine         Machine  `json:"-"`
-	Targets         *Targets `json:"-"`
-	Agents          Agents   `json:"agents"`
+	// Orientation is how Codex reads a project's orientation file: see
+	// CompiledOrientation.
+	Orientation string   `json:"orientation"`
+	MCP         MCP      `json:"mcp"`
+	Machine     Machine  `json:"-"`
+	Targets     *Targets `json:"-"`
+	Agents      Agents   `json:"agents"`
 	// Capabilities is the host's capability set for this run: every
 	// --capability flag plus the global file's targets.capabilities. It is never read
 	// from a config file and carries no meaning beyond set membership.
@@ -57,6 +60,7 @@ type Review struct {
 type Codex struct {
 	Review          Review            `json:"review"`
 	GlobalCommands  bool              `json:"globalCommands"`
+	Hooks           bool              `json:"hooks"`
 	ModelMap        map[string]string `json:"modelMap"`
 	RootAdapter     string            `json:"rootAdapter"`
 	AgentPreamble   string            `json:"agentPreamble"`
@@ -112,6 +116,7 @@ type MachineFile struct {
 	Codex           Codex     `json:"codex"`
 	OpenCode        OpenCode  `json:"opencode"`
 	WorkbenchMarker string    `json:"workbenchMarker"`
+	Orientation     string    `json:"orientation"`
 	MCP             MCP       `json:"mcp"`
 	Rewrites        []Rewrite `json:"rewrites"`
 	CommandDirs     []string  `json:"commandDirs"`
@@ -139,9 +144,11 @@ func defaultModelMap() map[string]string { return map[string]string{} }
 
 func Default() Config {
 	cfg := Config{
-		Version: 1,
+		Version:     1,
+		Orientation: OrientationNative,
 		Codex: Codex{
 			GlobalCommands:  true,
+			Hooks:           true,
 			ModelMap:        defaultModelMap(),
 			RootAdapter:     DefaultRootAdapter,
 			AgentPreamble:   DefaultAgentPreamble,
@@ -434,6 +441,9 @@ func Validate(cfg Config) error {
 			return errors.New("mcp.renamed: server names must be nonempty")
 		}
 	}
+	if cfg.Orientation != OrientationNative && cfg.Orientation != OrientationCompiled {
+		return fmt.Errorf("orientation %q must be %q or %q", cfg.Orientation, OrientationNative, OrientationCompiled)
+	}
 	if cfg.Codex.SuffixMode != "project" && cfg.Codex.SuffixMode != "none" && cfg.Codex.SuffixMode != "strip-prefix" {
 		return fmt.Errorf("codex.suffixMode %q must be project, strip-prefix, or none", cfg.Codex.SuffixMode)
 	}
@@ -463,7 +473,7 @@ type SourceRow struct {
 }
 
 func Describe(cfg Config) []SourceRow {
-	raw, _ := json.Marshal(MachineFile{CommandDirs: cfg.CommandDirs, Version: cfg.Version, Codex: cfg.Codex, OpenCode: cfg.OpenCode, WorkbenchMarker: cfg.WorkbenchMarker, MCP: cfg.MCP, Rewrites: cfg.Rewrites, Machine: cfg.Machine, Targets: cfg.Targets, Agents: cfg.Agents})
+	raw, _ := json.Marshal(MachineFile{CommandDirs: cfg.CommandDirs, Version: cfg.Version, Codex: cfg.Codex, OpenCode: cfg.OpenCode, WorkbenchMarker: cfg.WorkbenchMarker, Orientation: cfg.Orientation, MCP: cfg.MCP, Rewrites: cfg.Rewrites, Machine: cfg.Machine, Targets: cfg.Targets, Agents: cfg.Agents})
 	var object map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &object)
 	var rows []SourceRow

@@ -16,7 +16,7 @@ func TestArchitectureLayersNativePolicyAndDoctorSources(t *testing.T) {
 	putProjectFile(t, root, "CLAUDE.md", "# Sample\n")
 	putProjectFile(t, root, ".claude/agents/reader.md", "---\nname: reader\ndescription: Reads.\nmodel: opus\nengines:\n  opencode:\n    permission:\n      edit:\n        \"private/**\": deny\n      bash:\n        \"deploy preview\": ask\n---\nRead.\n")
 	putProjectFile(t, home, ".claude/engine-sync.json", `{"version":1,"codex":{"modelMap":{"opus":"machine-model"},"rootAdapter":"Machine adapter.\n"},"opencode":{"permission":{"bash":{"*":"allow","deploy *":"deny","deploy preview":"allow"}}},"machine":{"retiredAgents":["retired-reader"]}}`)
-	putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"codex":{"modelMap":{"opus":"project-model"}},"mcp":{"globalServers":["central"]}}`)
+	putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"compiled","codex":{"modelMap":{"opus":"project-model"}},"mcp":{"globalServers":["central"]}}`)
 	vars := map[string]string{"HOME": home, "ENGINE_SYNC_WORKBENCH_MARKER": ".project/workbench.json"}
 	configReads := 0
 	e := env{get: func(key string) string {

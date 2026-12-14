@@ -2,11 +2,14 @@ package opencode
 
 import (
 	"github.com/rezzminator/engine-sync/internal/artifact"
-	"github.com/rezzminator/engine-sync/internal/paths"
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
 	"path/filepath"
 )
 
+// compileOpenCodeSkills emits no per-skill link: OpenCode reads the project's
+// skills folder itself, and the managed .opencode/skills root retires the links
+// engine-sync owned there. A skill switched off for OpenCode cannot be
+// withheld from that read, so each one is named in a row.
 func compileOpenCodeSkills(
 	root string,
 	add func(artifact.Artifact),
@@ -16,21 +19,14 @@ func compileOpenCodeSkills(
 ) {
 	dir := filepath.Join(root, ".claude", "skills")
 	for _, entry := range model.SkillsIn(dir, openCodeReporter(problem, dangling)) {
-		if err := paths.ValidateName(entry.Rel); err != nil {
-			problem("%s: %v", entry.Path, err)
+		if !entry.SkillDir {
 			continue
 		}
-		if entry.Target != "" {
-			add(artifact.Artifact{Path: filepath.Join(root, ".opencode", "skills", entry.Rel), Kept: &artifact.SourceLink{Path: entry.Path, Target: entry.Target}})
-			continue
-		}
-		dst := filepath.Join(root, ".opencode", "skills", entry.Rel)
-		rel, err := filepath.Rel(filepath.Dir(dst), entry.Path)
+		engines, err := claudesource.SkillEngines(entry.Path)
 		if err != nil {
-			skip("link %s to %s: %v", dst, entry.Path, err)
-			continue
+			skip("%v; skill read by OpenCode", err)
+		} else if engines.OpenCodeOff() {
+			skip("skill %s is switched off for OpenCode but OpenCode reads %s itself and cannot withhold it", entry.Rel, dir)
 		}
-		add(artifact.Artifact{Path: dst, Target: rel})
 	}
-
 }

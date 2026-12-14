@@ -181,7 +181,7 @@ func TestLegacyConfigTransitionAndPrecedence(t *testing.T) {
 	if strings.Count(errOut.String(), "is deprecated; use ") != 1 || !strings.Contains(errOut.String(), "engine-sync.json") {
 		t.Fatalf("legacy notice: %s", &errOut)
 	}
-	putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"codex":{"rootAdapter":"Unified adapter.\n"}}`)
+	putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"compiled","codex":{"rootAdapter":"Unified adapter.\n"}}`)
 	putProjectFile(t, root, ".claude/codex-build.json", `{"broken":true}`)
 	out.Reset()
 	errOut.Reset()

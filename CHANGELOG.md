@@ -2,6 +2,20 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
+## [Unreleased]
+
+### Changed
+
+- Codex and OpenCode now read your project's `CLAUDE.md` in place: engine-sync no longer writes a project `AGENTS.md`, and removes one it generated earlier. A hand-written `AGENTS.md` is left alone and `plan` and `doctor` tell you Codex and OpenCode read it instead of `CLAUDE.md`. Codex finds `CLAUDE.md` through a setting engine-sync keeps at the top of the project's Codex config, which Codex honours only in a trusted project. Generated roles, preambles and command and skill bodies now name `CLAUDE.md`. Native orientation does not carry `@file` imports, project rule files, the Codex root adapter or the Codex model and command name rewrites in the orientation text; `plan` and `doctor` say so when your project has rules or an adapter. To keep the previous behaviour exactly, set `"orientation": "compiled"` in `.claude/engine-sync.json` (or the global file).
+- A project's skills reach Codex and OpenCode through one link, `.agents/skills`, instead of a link per skill under `.codex/skills/` and `.opencode/skills/`; the old per-skill links are retired on the next build. Skills compiled from commands are unchanged.
+
+### Added
+
+- Project hooks: the `hooks` of the project's `.claude/settings.json` are carried to Codex as `.codex/hooks.json`. Events and handler fields Codex does not support are skipped with a warning. Codex asks you to review and trust each new or changed hook before it runs. Set `codex.hooks` to `false` to turn this off.
+- A server in `.mcp.json` with a URL and a `headersHelper` now carries it to Codex as `http_headers_helper`.
+- `--adopt` for `build`, `codex build`, `opencode build` and `plan`: a file you wrote at a path engine-sync wants to generate is moved aside into engine-sync's state directory instead of blocking the build; `plan --adopt` lists the moves and changes nothing. A region inside your own file, a directory or a link still stops with a conflict.
+- A skill's `SKILL.md` may carry `engines:` with `codex: false` or `opencode: false`, as agents do. OpenCode reads `.claude/skills` itself, so a skill switched off for OpenCode is reported, not withheld.
+
 ## [0.11.4] - 2026-12-06
 
 ### Fixed
@@ -83,7 +97,7 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 - A rule that cannot be read is a `RULE-UNREADABLE {path}: {error}` problem, and in `doctor --machine` a `fail` row, while the other rules still compile. An unreadable, unparseable or fenced project rule refuses only that project's `AGENTS.md`, kept as it is, and an unreadable rules directory no longer stops the OpenCode build.
 - A `project_doc_max_bytes` that cannot be read leaves the budget unchecked: a warning in `codex build`, which still writes every `AGENTS.md`, and a failure in `codex check`.
 - With `codex.globalCommands`, a machine policy or targets that do not resolve, or a refused global root, is a `global commands: …` problem of the run, and the project is still built or checked.
-- `doctor --machine` reports an agent path it cannot inspect as an `UNREADABLE` `fail` row ending ` ({error})` and still classifies every other path; a source that is a dangling link is a `global-agents … state=WARNING` row, and the other sources still report.
+- `doctor --machine` reports an agent path it cannot inspect as an `UNREADABLE` `fail` row ending `({error})` and still classifies every other path; a source that is a dangling link is a `global-agents … state=WARNING` row, and the other sources still report.
 - An agent whose `requires` is not a list of capability names is an error, and its installed copies stay. A malformed MCP tool in an OpenCode agent's `tools` (not `mcp__{server}__{tool}`) stays denied, with a warning naming it.
 - A link receipt that does not parse claims its link only when the target carries a complete generated marker, with a `link-receipt-unparseable` warning row; a writer record that does not parse reads as no record, with a `writer-record-unparseable` warning, and the next write replaces it.
 - A hook payload that cannot be read or decoded reads as empty and writes a `hook-payload-unreadable` error row. A policy that fails to load while discovery still finds a root costs only the workbench marker: the hook goes on with that root and writes a `hook-step-failed` error row.
@@ -148,7 +162,9 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 ### Fixed
 
 - A plain release check compares version places without comparing binary checksums; `--release` still rebuilds all four binaries and verifies the committed sums.
+
 - Publication without supplied private leak terms reports GAP, not success. Permission fixtures remain meaningful when tests run as root.
+
 - Newly introduced tree checks accept an empty baseline against an older release tree that lacks it, while rejecting new exemptions and failed Git enumeration.
 
 - Failed project `check` and `doctor` commands write error rows with their diagnostic cause and session.

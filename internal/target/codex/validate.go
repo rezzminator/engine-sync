@@ -79,6 +79,11 @@ func codexMCPServers(input []claudesource.MCPServer) (map[string]mcpServer, map[
 		for key := range server.Fields {
 			switch key {
 			case "command", "args", "env", "url", "type":
+			case "headersHelper":
+				// Codex rejects a blank helper and one on a stdio server.
+				if server.URL == "" || strings.TrimSpace(server.HeadersHelper) == "" {
+					unmapped[server.Name] = append(unmapped[server.Name], key)
+				}
 			default:
 				unmapped[server.Name] = append(unmapped[server.Name], key)
 			}

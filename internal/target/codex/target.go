@@ -11,6 +11,7 @@ import (
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -91,7 +92,7 @@ func executeCodex(root, home string, policy config.Config, mode Mode, model *cla
 		model = &p
 	}
 	target := Target{}
-	r, ok := engine.Execute(*model, policy, codexMode(mode), target.Render, target.Roots, target.Validate)
+	r, ok := target.Execute(*model, policy, codexMode(mode), "")
 	if !model.Workbench && (policy).Codex.GlobalCommands {
 		globals, pass := engine.GlobalCommands(home, codexMode(mode), target.Render, target.Roots, target.Validate)
 		ok = ok && pass
@@ -104,6 +105,53 @@ func executeCodex(root, home string, policy config.Config, mode Mode, model *cla
 	}
 
 	return Result{OK: ok, Dangling: r.Dangling, Warnings: r.Warnings, Problems: r.Problems, Rebuildable: r.Rebuildable, Wrote: r.Wrote, Unchanged: r.Unchanged, Deleted: r.Deleted, Actions: r.Actions}, nil
+}
+
+// Execute is the Codex project run every project caller takes (the CLI's
+// build, check, plan and doctor, RunProject): the shared pipeline, with an
+// owned .agents/skills of the other shape retired first. adoptDir is --adopt's.
+func (t Target) Execute(p claudesource.Project, cfg config.Config, mode reconciler.Mode, adoptDir string) (reconciler.Result, bool) {
+	stale := retireStaleAgentsSkills(&p, mode)
+	agentsDir := filepath.Join(p.Root, ".agents")
+	agentsSkills := filepath.Join(agentsDir, "skills")
+	_, hadAgentsSkills := os.Lstat(agentsSkills)
+	render, roots := t.Render, t.Roots
+	replaced := mode != reconciler.Build && len(stale.Actions) > 0
+	if replaced {
+		// A build clears the stale shape before it writes; a plan runs against
+		// it, so .agents leaves the reconcile and is planned as the stale
+		// retirement plus the links the build writes.
+		render = func(p claudesource.Project, cfg config.Config) ([]artifact.Artifact, []diag.Diagnostic) {
+			outputs, diagnostics := t.Render(p, cfg)
+			return slices.DeleteFunc(outputs, func(output artifact.Artifact) bool { return pathUnder(agentsDir, output.Path) }), diagnostics
+		}
+		roots = func(p claudesource.Project, cfg config.Config) []artifact.Root {
+			return slices.DeleteFunc(t.Roots(p, cfg), func(root artifact.Root) bool { return pathUnder(agentsDir, root.Path) })
+		}
+	}
+	r, ok := engine.ExecuteAdopting(p, cfg, mode, adoptDir, render, roots, t.Validate)
+	if replaced {
+		r.Actions = append(r.Actions, plannedAgentsSkillsLinks(&p)...)
+	}
+	r.Problems = append(r.Problems, stale.Problems...)
+	r.Rebuildable = append(r.Rebuildable, stale.Rebuildable...)
+	r.Actions = append(r.Actions, stale.Actions...)
+	r.Deleted += stale.Deleted
+	ok = ok && len(stale.Problems) == 0
+	if _, err := os.Lstat(agentsSkills); hadAgentsSkills == nil && os.IsNotExist(err) && mode == reconciler.Build {
+		// The last owned link left .agents; remove it when nothing else is in it.
+		if err := os.Remove(agentsDir); err != nil && !os.IsNotExist(err) && !isNotEmpty(err) {
+			r.Problems = append(r.Problems, "remove "+agentsDir+": "+err.Error())
+			ok = false
+		}
+	}
+	return r, ok
+}
+
+// pathUnder reports whether path is dir or inside it.
+func pathUnder(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // RunGlobalCommands compiles and reconciles only $HOME/.claude/commands into
@@ -216,11 +264,15 @@ func (Target) Roots(p claudesource.Project, cfg config.Config) []artifact.Root {
 	names := []string{filepath.Join(p.Root, ".codex", "agents"), filepath.Join(p.Root, ".codex", "skills")}
 	roots := make([]artifact.Root, 0, len(names))
 	for _, project := range p.Projects {
-		roots = append(roots, artifact.Root{Path: filepath.Join(p.Root, project, "AGENTS.md"), ValidateOnly: true})
+		// Native orientation writes no AGENTS.md: an owned one is retired.
+		roots = append(roots, artifact.Root{Path: filepath.Join(p.Root, project, "AGENTS.md"), File: true, ValidateOnly: cfg.CompiledOrientation()})
 	}
 	for _, name := range names {
 		roots = append(roots, artifact.Root{Path: name, SourceRoots: sources, InspectForeign: filepath.Base(name) == "agents"})
 	}
+	roots = append(roots, agentsSkillsRoots(&p, sources)...)
+	// A managed root is a directory; .codex is the one that retires an owned hooks.json (a marker-less entry is never touched).
+	roots = append(roots, artifact.Root{Path: filepath.Join(p.Root, ".codex")})
 	for _, name := range []string{filepath.Join(p.Root, ".codex", "config.toml")} {
 		roots = append(roots, artifact.Root{Path: name, ValidateOnly: true})
 	}
@@ -252,13 +304,20 @@ func (Target) Render(p claudesource.Project, cfgAll config.Config) ([]artifact.A
 	keep := func(path, source, message string) { add(r.keep(path, source, message)) }
 	projects := r.projects
 
-	orientations := r.orientations()
-	outputs = append(outputs, orientations...)
+	var orientations []artifact.Artifact
+	var notes []diag.Diagnostic
+	if cfgAll.CompiledOrientation() {
+		orientations = r.orientations()
+		outputs = append(outputs, orientations...)
+	} else {
+		orientations, notes = r.nativeOrientations()
+	}
 	budget, err := agentsBudget(root, p.Home, cfgAll, orientations)
 	if err != nil {
 		// The budget unchecked is its own verdict: a build warning, a check failure.
 		budget = []diag.Diagnostic{{Severity: diag.Warning, State: reconciler.OverBudget, Message: err.Error()}}
 	}
+	budget = append(budget, notes...)
 
 	compileAgents(root, projects, cfgAll, transform, add, problem, warn, result)
 	compileRepoCommands(root, cfg, transform, roster, add, problem, warn, result)
@@ -282,7 +341,18 @@ func (Target) Render(p claudesource.Project, cfgAll config.Config) ([]artifact.A
 			}
 			return []byte(merged.Content), nil, merged.Problems
 		}
-		add(output)
+		add(withDocFallback(output, !cfgAll.CompiledOrientation()))
+	}
+	if cfgAll.Codex.Hooks {
+		hooksPath, settingsPath := filepath.Join(root, ".codex", "hooks.json"), filepath.Join(root, ".claude", "settings.json")
+		if hooks, err := renderHooks(&p); err != nil {
+			keep(hooksPath, settingsPath, err.Error())
+		} else {
+			result.Warnings = append(result.Warnings, hooks.Warnings...)
+			if len(hooks.Content) > 0 {
+				add(artifact.Artifact{Path: hooksPath, Content: hooks.Content, Source: settingsPath, Syntax: artifact.JSONC})
+			}
+		}
 	}
 	artifacts := make([]artifact.Artifact, 0, len(outputs))
 	for _, output := range outputs {

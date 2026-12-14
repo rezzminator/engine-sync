@@ -38,7 +38,7 @@ pending_path() {
   pending_root=${CLAUDE_PROJECT_DIR:-$PWD}
   pending_root=$(cd "$pending_root" 2>/dev/null && pwd -P) || return 1
   [ "$pending_root" != "$HOME" ] || return 1
-  [ -f "$pending_root/.claude/engine-sync.json" ] || [ -f "$pending_root/.claude/codex-build.json" ] || [ -f "$pending_root/AGENTS.md" ] || return 1
+  [ -f "$pending_root/.claude/engine-sync.json" ] || [ -f "$pending_root/.claude/codex-build.json" ] || [ -f "$pending_root/AGENTS.md" ] || [ -f "$pending_root/.codex/config.toml" ] || return 1
   pending_state=${ENGINE_SYNC_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/engine-sync}
   case $pending_state in /*) ;; *) return 1;;esac
   pending_key=$(printf '%s' "$pending_root" | cksum | awk '{print $1 "-" $2}')

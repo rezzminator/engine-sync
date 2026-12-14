@@ -35,12 +35,12 @@ func Resolve(root, home string, env func(string) string) (Config, error) {
 		if err := validateObject(object, reflect.TypeFor[MachineFile](), "", fileWarn(&cfg, machinePath)); err != nil {
 			return Config{}, fmt.Errorf("config %s: %w", machinePath, err)
 		}
-		machine := MachineFile{CommandDirs: cfg.CommandDirs, Version: cfg.Version, Codex: cfg.Codex, OpenCode: cfg.OpenCode, WorkbenchMarker: cfg.WorkbenchMarker, MCP: cfg.MCP, Rewrites: cfg.Rewrites, Machine: cfg.Machine, Agents: cfg.Agents}
+		machine := MachineFile{CommandDirs: cfg.CommandDirs, Version: cfg.Version, Codex: cfg.Codex, OpenCode: cfg.OpenCode, WorkbenchMarker: cfg.WorkbenchMarker, Orientation: cfg.Orientation, MCP: cfg.MCP, Rewrites: cfg.Rewrites, Machine: cfg.Machine, Agents: cfg.Agents}
 		raw, _ := json.Marshal(object)
 		if err := json.Unmarshal(raw, &machine); err != nil {
 			return Config{}, fmt.Errorf("config %s: %w", machinePath, err)
 		}
-		cfg.Version, cfg.Codex, cfg.OpenCode, cfg.WorkbenchMarker, cfg.MCP, cfg.Machine, cfg.Rewrites, cfg.Agents = machine.Version, machine.Codex, machine.OpenCode, machine.WorkbenchMarker, machine.MCP, machine.Machine, machine.Rewrites, machine.Agents
+		cfg.Version, cfg.Codex, cfg.OpenCode, cfg.WorkbenchMarker, cfg.Orientation, cfg.MCP, cfg.Machine, cfg.Rewrites, cfg.Agents = machine.Version, machine.Codex, machine.OpenCode, machine.WorkbenchMarker, machine.Orientation, machine.MCP, machine.Machine, machine.Rewrites, machine.Agents
 		cfg.Targets = machine.Targets
 		cfg.CommandDirs = machine.CommandDirs
 		markSources(&cfg, object, "", machinePath)

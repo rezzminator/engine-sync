@@ -96,7 +96,7 @@ func commandTable() []commandEntry {
 			}
 			return runProjectTargets("doctor", a, o, w, e, "")
 		}},
-		{"plan", "plan [repo] [--engine NAME] [--json]", func(a []string, o, w io.Writer, e env) int { return runProjectTargets("plan", a, o, w, e, "") }},
+		{"plan", "plan [repo] [--engine NAME] [--json] [--adopt]", func(a []string, o, w io.Writer, e env) int { return runProjectTargets("plan", a, o, w, e, "") }},
 		{"codex", "codex build|check|agents [repo] [options]", runCodex},
 		{"opencode", "opencode build|check|doctor [repo] [options]", runOpenCode},
 		{"config", "config show|validate|schema [--json] [root]", runConfig},

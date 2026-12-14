@@ -19,6 +19,10 @@ const (
 	actionChmod  = "chmod"
 )
 
+// ActionLink is the Action kind of a planned symlink, for a caller that
+// plans one itself.
+const ActionLink = actionLink
+
 func Run(outputs []artifact.Artifact, mode Mode, roots []artifact.Root, ownership ...func(string) (bool, error)) Result {
 	prepared, warnings, problems := Prepare(outputs, roots)
 	// Validate every managed surface even when rendering produced no outputs.
@@ -28,7 +32,7 @@ func Run(outputs []artifact.Artifact, mode Mode, roots []artifact.Root, ownershi
 		if root.ValidateOnly {
 			continue
 		}
-		if err := safeParents(filepath.Join(root.Path, ".scan"), []artifact.Root{root}); err != nil {
+		if err := safeParents(scanPath(root.Path, root.File), []artifact.Root{root}); err != nil {
 			problems = append(problems, err.Error())
 			unsafeRoot = true
 		}
@@ -45,20 +49,7 @@ func Run(outputs []artifact.Artifact, mode Mode, roots []artifact.Root, ownershi
 			managed = append(managed, root.Path)
 		}
 	}
-	owns := func(path string) (bool, error) {
-		for _, r := range roots {
-			if r.Suffix != "" && inside(r.Path, path) && !strings.HasSuffix(path, r.Suffix) {
-				info, err := os.Lstat(path)
-				if err != nil {
-					return false, err
-				}
-				if !info.IsDir() {
-					return false, nil
-				}
-			}
-		}
-		return Claimable(path, roots)
-	}
+	owns := ownsFunc(roots)
 	if len(ownership) > 0 {
 		owns = ownership[0]
 	}
@@ -78,6 +69,9 @@ func Run(outputs []artifact.Artifact, mode Mode, roots []artifact.Root, ownershi
 		wanted[output.Path] = true
 		if output.Kept != nil {
 			warning, problem := KeepArtifact(output.Path, output.Kept.Path, output.Kept.Target)
+			if warning != "" && output.Kept.Reason != "" {
+				warning = output.Kept.Reason + "; output kept: " + output.Path
+			}
 			if warning != "" {
 				result.Warnings = append(result.Warnings, warning)
 			}
@@ -92,10 +86,41 @@ func Run(outputs []artifact.Artifact, mode Mode, roots []artifact.Root, ownershi
 			FileArtifact(&result, output, mode, owns)
 		}
 	}
-	for _, dir := range managed {
-		Orphans(&result, dir, wanted, mode, owns)
+	for _, root := range roots {
+		if root.ValidateOnly {
+			continue
+		}
+		Orphans(&result, root.Path, root.File, wanted, mode, owns)
 	}
 	return result
+}
+
+// scanPath is the path whose parents must be real directories before a
+// managed root is scanned: the root's own entries for a directory, the root
+// itself for a one-file root, which may be a link it never writes through.
+func scanPath(root string, file bool) string {
+	if file {
+		return root
+	}
+	return filepath.Join(root, ".scan")
+}
+
+// ownsFunc is Run's default ownership test over the managed roots.
+func ownsFunc(roots []artifact.Root) func(string) (bool, error) {
+	return func(path string) (bool, error) {
+		for _, r := range roots {
+			if r.Suffix != "" && inside(r.Path, path) && !strings.HasSuffix(path, r.Suffix) {
+				info, err := os.Lstat(path)
+				if err != nil {
+					return false, err
+				}
+				if !info.IsDir() {
+					return false, nil
+				}
+			}
+		}
+		return Claimable(path, roots)
+	}
 }
 
 func ManagedEntry(path string, managed []string) string {
@@ -287,10 +312,34 @@ func FileArtifact(result *Result, output artifact.Artifact, mode Mode, owns func
 	result.Wrote++
 }
 
-func Orphans(result *Result, dir string, wanted map[string]bool, mode Mode, owns func(string) (bool, error)) {
-	if e := safeParents(filepath.Join(dir, ".scan"), []artifact.Root{{Path: dir}}); e != nil {
+func Orphans(result *Result, dir string, file bool, wanted map[string]bool, mode Mode, owns func(string) (bool, error)) {
+	if e := safeParents(scanPath(dir, file), []artifact.Root{{Path: dir}}); e != nil {
 		result.Problems = append(result.Problems, e.Error())
 		return
+	}
+	retire := func(path string) {
+		if wanted[path] {
+			return
+		}
+		claimable, claimErr := owns(path)
+		if claimErr != nil {
+			result.Problems = append(
+				result.Problems,
+				fmt.Sprintf("unreadable %s — cannot tell whether engine-sync owns it; left in place: %v", path, claimErr),
+			)
+			return
+		}
+		if claimable {
+			removeOwned(result, path, mode, owns)
+		}
+	}
+	// A managed root declared one file is its own one entry;
+	// a link to a directory is still scanned as the directory.
+	if info, err := os.Lstat(dir); file && err == nil && !info.IsDir() {
+		if target, statErr := os.Stat(dir); info.Mode()&os.ModeSymlink == 0 || statErr != nil || !target.IsDir() {
+			retire(dir)
+			return
+		}
 	}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -301,21 +350,8 @@ func Orphans(result *Result, dir string, wanted map[string]bool, mode Mode, owns
 		return
 	}
 	for _, entry := range entries {
-		path := filepath.Join(dir, entry.Name())
-		if scratchName(entry.Name()) || wanted[path] {
-			continue
+		if !scratchName(entry.Name()) {
+			retire(filepath.Join(dir, entry.Name()))
 		}
-		claimable, claimErr := owns(path)
-		if claimErr != nil {
-			result.Problems = append(
-				result.Problems,
-				fmt.Sprintf("unreadable %s — cannot tell whether engine-sync owns it; left in place: %v", path, claimErr),
-			)
-			continue
-		}
-		if !claimable {
-			continue
-		}
-		removeOwned(result, path, mode, owns)
 	}
 }
