@@ -3,7 +3,12 @@ package opencode
 import (
 	"encoding/json"
 	"github.com/rezzminator/engine-sync/internal/config"
+	"github.com/rezzminator/engine-sync/internal/testjail"
+	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -97,5 +102,42 @@ func TestReviewJSONCForms(t *testing.T) {
 	var object map[string]json.RawMessage
 	if e := json.Unmarshal(parseOpenCodeJSONC(raw), &object); e != nil || string(object["theme"]) != `"sample"` {
 		t.Fatalf("valid JSONC rejected: %s %v", parseOpenCodeJSONC(raw), e)
+	}
+}
+
+// A server the config's mcp block holds that no source serves any more (a
+// plugin's server renamed away) is gone after the next build; an unowned key stays.
+func TestOpenCodeBuildDropsAServerNoSourceServes(t *testing.T) {
+	root := testjail.Scratch(t)
+	home := filepath.Join(root, "home")
+	config := filepath.Join(root, ".opencode", "opencode.jsonc")
+	writeOpenCodeFixture(t, filepath.Join(root, ".mcp.json"), `{"mcpServers":{"local":{"command":"app"}}}`)
+	if result, err := Compile(Options{Root: root, Home: home, Mode: ModeBuild}); err != nil || !result.OK {
+		t.Fatalf("first build result=%#v err=%v", result, err)
+	}
+	built, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := strings.Replace(string(built), `"mcp": {`,
+		`"model": "mine",`+"\n  "+`"mcp": {`+"\n    "+`"forward-compaction": {"type": "local", "command": ["old"]},`, 1)
+	if stale == string(built) {
+		t.Fatalf("no mcp block to seed in %s:\n%s", config, built)
+	}
+	writeOpenCodeFixture(t, config, stale)
+	if result, err := Compile(Options{Root: root, Home: home, Mode: ModeBuild}); err != nil || !result.OK {
+		t.Fatalf("rebuild result=%#v err=%v", result, err)
+	}
+	rebuilt, _ := os.ReadFile(config)
+	var got struct {
+		Model string                     `json:"model"`
+		MCP   map[string]json.RawMessage `json:"mcp"`
+	}
+	if err := json.Unmarshal(parseOpenCodeJSONC(rebuilt), &got); err != nil {
+		t.Fatalf("parse %s: %v", config, err)
+	}
+	servers := slices.Sorted(maps.Keys(got.MCP))
+	if got.Model != "mine" || !slices.Equal(servers, []string{"local"}) {
+		t.Fatalf("%s: model %q servers %v, want mine and [local]:\n%s", config, got.Model, servers, rebuilt)
 	}
 }
