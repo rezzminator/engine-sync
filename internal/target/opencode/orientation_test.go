@@ -1,11 +1,13 @@
 package opencode
 
 import (
+	"github.com/rezzminator/engine-sync/internal/artifact"
 	"github.com/rezzminator/engine-sync/internal/target/codex"
 	"github.com/rezzminator/engine-sync/internal/testjail"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +35,7 @@ func TestOpenCodeFlagsAStaleAGENTS(t *testing.T) {
 	home := filepath.Join(root, "home")
 	agents := filepath.Join(root, "AGENTS.md")
 	rule := filepath.Join(root, ".claude", "rules", "always.md")
+	writeOpenCodeFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"orientation":"compiled"}`)
 	writeOpenCodeFixture(t, filepath.Join(root, "CLAUDE.md"), "# Fixture\n")
 	writeOpenCodeFixture(t, rule, "Always.\n")
 	if result, err := codex.Build(codex.Options{Root: root, Home: home}); err != nil || !result.OK {
@@ -94,5 +97,39 @@ func TestOpenCodeFlagsAStaleAGENTS(t *testing.T) {
 	writeOpenCodeFixture(t, agents, "hand written\n")
 	if result, err := Compile(Options{Root: root, Home: home, Mode: ModeCheck}); err != nil || !result.OK || len(result.Problems) != 0 {
 		t.Fatalf("check over a hand-written AGENTS.md: result=%#v err=%v", result, err)
+	}
+}
+
+// Native orientation compiles no AGENTS.md: a rule edit leaves OpenCode's
+// check and doctor clean, with no AGENTS.md row.
+func TestOpenCodeNativeOrientationChecksNoAGENTS(t *testing.T) {
+	root := testjail.Scratch(t)
+	home := filepath.Join(root, "home")
+	rule := filepath.Join(root, ".claude", "rules", "always.md")
+	writeOpenCodeFixture(t, filepath.Join(root, "CLAUDE.md"), "# Fixture\n")
+	writeOpenCodeFixture(t, filepath.Join(root, ".claude", "agents", "clerk.md"), "---\ndescription: Clerk.\n---\nClerk.\n")
+	writeOpenCodeFixture(t, rule, "Always.\n")
+	writeOpenCodeFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"orientation":"native"}`)
+	if result, err := codex.Build(codex.Options{Root: root, Home: home}); err != nil || !result.OK {
+		t.Fatalf("codex build: result=%#v err=%v", result, err)
+	}
+	if result, err := Compile(Options{Root: root, Home: home, Mode: ModeBuild}); err != nil || !result.OK {
+		t.Fatalf("opencode build: result=%#v err=%v", result, err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Fatalf("AGENTS.md: %v, want none", err)
+	}
+	// One a compiled build left behind is Codex's to retire, never OpenCode's STALE.
+	writeOpenCodeFixture(t, filepath.Join(root, "AGENTS.md"), artifact.Marker(artifact.Markdown, "CLAUDE.md")+"\nold\n")
+	writeOpenCodeFixture(t, rule, "Always, edited.\n")
+	for _, mode := range []Mode{ModeCheck, ModeDoctor} {
+		result, err := Compile(Options{Root: root, Home: home, Mode: mode})
+		if err != nil || !result.OK || result.Unchanged == 0 || len(result.Problems) != 0 || len(result.Warnings) != 0 {
+			t.Fatalf("mode %v after a rule edit: OK=%v unchanged=%d problems=%q warnings=%q err=%v, want a clean check", mode, result.OK, result.Unchanged, result.Problems, result.Warnings, err)
+		}
+	}
+	preamble, err := os.ReadFile(filepath.Join(root, ".opencode", "agent", "clerk.md"))
+	if err != nil || !strings.Contains(string(preamble), "Read the repository root CLAUDE.md before starting your task.") {
+		t.Fatalf("clerk preamble = %q, %v; want it to name CLAUDE.md", preamble, err)
 	}
 }

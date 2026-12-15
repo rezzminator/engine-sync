@@ -82,7 +82,7 @@ func compileAgents(
 			if front.Engines.CodexOff() {
 				continue
 			}
-			instructions, err := config.RenderTemplate(cfg.AgentPreamble, config.TemplateData{Name: name, Engine: "Codex", Source: filepath.ToSlash(rel), Root: "AGENTS.md", Models: cfg.ModelMap})
+			instructions, err := config.RenderTemplate(cfg.AgentPreamble, config.TemplateData{Name: name, Engine: "Codex", Source: filepath.ToSlash(rel), Root: all.OrientationFile(), Models: cfg.ModelMap})
 			if err != nil {
 				problem(fmt.Sprintf("render codex.agentPreamble for %s: %v", entry.Path, err))
 				continue

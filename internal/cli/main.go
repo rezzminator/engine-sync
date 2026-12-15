@@ -22,7 +22,7 @@ import (
 
 // Version identifies this build; release builds stamp it with the plugin
 // manifest's version using -ldflags "-X github.com/rezzminator/engine-sync/internal/cli.Version=…".
-var Version = "0.12.0-alpha"
+var Version = "0.13.0-alpha"
 
 // env is the process environment one run reads.
 type env struct {
@@ -96,7 +96,7 @@ func commandTable() []commandEntry {
 			}
 			return runProjectTargets("doctor", a, o, w, e, "")
 		}},
-		{"plan", "plan [repo] [--engine NAME] [--json]", func(a []string, o, w io.Writer, e env) int { return runProjectTargets("plan", a, o, w, e, "") }},
+		{"plan", "plan [repo] [--engine NAME] [--json] [--adopt]", func(a []string, o, w io.Writer, e env) int { return runProjectTargets("plan", a, o, w, e, "") }},
 		{"codex", "codex build|check|agents [repo] [options]", runCodex},
 		{"opencode", "opencode build|check|doctor [repo] [options]", runOpenCode},
 		{"config", "config show|validate|schema [--json] [root]", runConfig},

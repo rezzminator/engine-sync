@@ -19,6 +19,8 @@ import (
 type Selection struct {
 	Engine string
 	DryRun bool
+	// Adopt is --adopt: build and plan only.
+	Adopt bool
 }
 
 func ParseProjectOptions(action string, args []string, stdout, stderr io.Writer, rootPath func([]string) (string, error), homePath func() (string, error), selections ...*Selection) (codex.Options, bool, int, bool) {
@@ -43,6 +45,9 @@ func ParseProjectOptions(action string, args []string, stdout, stderr io.Writer,
 	}
 	flags.StringVar(&choice.Engine, "engine", choice.Engine, "target name from registry")
 	flags.BoolVar(&choice.DryRun, "dry-run", false, "plan without writes")
+	if action == "build" || action == "plan" {
+		flags.BoolVar(&choice.Adopt, "adopt", false, "move an unowned file at a whole-file output's path aside, then write the output")
+	}
 	var capabilities RepeatString
 	flags.Var(&capabilities, "capability", "a host capability an agent's requires may name; repeatable")
 	asJSON := flags.Bool("json", false, "print one JSON result object instead of the report")
@@ -126,6 +131,7 @@ func CodexUsage(w io.Writer) {
 	fmt.Fprintln(w, "  --never-register NAME     repeatable")
 	fmt.Fprintln(w, "  --capability NAME         a host capability an agent's requires may name; repeatable")
 	fmt.Fprintln(w, "  --suffix-mode MODE [--suffix-prefix TEXT]")
+	fmt.Fprintln(w, "  --adopt                   build: move an unowned file at a whole-file output aside, then write it")
 	fmt.Fprintln(w, "  --json                    one JSON result object on stdout")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "usage: engine-sync codex agents [--home PATH] [--source-repo PATH] [--capability NAME]...")

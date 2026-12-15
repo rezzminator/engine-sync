@@ -123,3 +123,52 @@ func TestCompileMCPMalformedFenceIsAProblemInBothModesAndBuildNeverAppendsASecon
 		t.Fatalf("build appended a closing fence over the malformed one: %q", got)
 	}
 }
+
+// A URL server's headersHelper is carried as http_headers_helper; a blank one,
+// and one on a stdio server, are warned by name and not written.
+func TestBuildCarriesHeadersHelperToCodex(t *testing.T) {
+	for _, tc := range []struct {
+		name, server, wantBlock, wantWarning string
+	}{
+		{
+			name:      "url server",
+			server:    `{"url":"https://example.com/mcp","headersHelper":"print-headers --json"}`,
+			wantBlock: "[mcp_servers.fresh]\nurl = \"https://example.com/mcp\"\nhttp_headers_helper = \"print-headers --json\"\n",
+		},
+		{
+			name:        "blank helper",
+			server:      `{"url":"https://example.com/mcp","headersHelper":"  "}`,
+			wantBlock:   "[mcp_servers.fresh]\nurl = \"https://example.com/mcp\"\n",
+			wantWarning: "mcp fresh: fields not mapped to codex config: headersHelper",
+		},
+		{
+			name:        "stdio server",
+			server:      `{"command":"app","headersHelper":"print-headers"}`,
+			wantBlock:   "[mcp_servers.fresh]\ncommand = \"app\"\n",
+			wantWarning: "mcp fresh: fields not mapped to codex config: headersHelper",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, home := testjail.Scratch(t), testjail.Scratch(t)
+			writeCodexFixture(t, filepath.Join(root, "CLAUDE.md"), "# Fixture\n")
+			writeCodexFixture(t, filepath.Join(root, ".mcp.json"), `{"mcpServers":{"fresh":`+tc.server+`}}`)
+			build, err := RunProject(Options{Root: root, Home: home, Mode: ModeBuild})
+			if err != nil || !build.OK {
+				t.Fatalf("build = %#v, %v", build, err)
+			}
+			got := string(readCodexFixture(t, filepath.Join(root, ".codex", "config.toml")))
+			if !strings.Contains(got, "\n"+tc.wantBlock+mcpEnd) && !strings.Contains(got, tc.wantBlock+mcpEnd) {
+				t.Fatalf("config.toml lacks block %q:\n%s", tc.wantBlock, got)
+			}
+			var warned []string
+			for _, w := range build.Warnings {
+				if strings.Contains(w, "fields not mapped") {
+					warned = append(warned, w)
+				}
+			}
+			if tc.wantWarning == "" && len(warned) != 0 || tc.wantWarning != "" && (len(warned) != 1 || warned[0] != tc.wantWarning) {
+				t.Fatalf("warnings = %#v, want %q", warned, tc.wantWarning)
+			}
+		})
+	}
+}

@@ -150,10 +150,12 @@ func TestUnresolvableSkillDirectoryKeepsTwin(t *testing.T) {
 	writeCodexFixture(t, filepath.Join(root, "CLAUDE.md"), "Root.\n")
 	source := filepath.Join(root, ".claude", "skills", "pdf")
 	writeCodexFixture(t, filepath.Join(source, "SKILL.md"), "PDF.\n")
+	// A skill switched off for Codex makes .agents/skills a directory of links.
+	writeCodexFixture(t, filepath.Join(root, ".claude", "skills", "hidden", "SKILL.md"), offForCodex)
 	if result, err := Build(Options{Root: root, Home: home}); err != nil || !result.OK {
 		t.Fatalf("seed skill: %#v, %v", result, err)
 	}
-	twin := filepath.Join(root, ".codex", "skills", "pdf")
+	twin := filepath.Join(root, ".agents", "skills", "pdf")
 	seeded, err := os.Readlink(twin)
 	if err != nil {
 		t.Fatal(err)

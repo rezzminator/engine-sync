@@ -10,7 +10,7 @@ README.md	[![Built with Professor](https://img.shields.io/badge/built%20with-Pro
 README.md	Built and maintained with [Professor](https://github.com/rezzminator/professor).
 docs/architecture.md	| spelling-professor | Operative product policy/layout in Go and shipped text, plus neutral goldens; exact historical decoder lines and fixture/check producers are exceptions |
 internal/cli/build_test.go		forbidden := []string{"Professor", "professor", "pfm", "gitter", "guarded files", "SECURITY.md", "LICENSE", "codex-build.json"}
-internal/cli/golden_test.go					for _, term := range []string{"Professor", "professor", "pfm", "gitter", "guarded files", "LICENSE", "SECURITY.md"} {
+internal/cli/golden_test.go						for _, term := range []string{"Professor", "professor", "pfm", "gitter", "guarded files", "LICENSE", "SECURITY.md"} {
 internal/machine/agents_helpers_test.go		c.Codex.Review = config.Review{ModelAlias: "opus", DefaultEffort: "low", Prompt: "Review the current task files.", SlotPrompt: "Review the selected flight files."}
 internal/machine/globalagents_test.go	// project role: read-only unless its tools grant a write tool or it is gitter,
 internal/machine/globalagents_test.go				file:        "gitter.md",

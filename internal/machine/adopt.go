@@ -11,6 +11,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/artifact"
 	"github.com/rezzminator/engine-sync/internal/atomicfile"
 	"github.com/rezzminator/engine-sync/internal/paths"
+	"github.com/rezzminator/engine-sync/internal/reconcile"
 )
 
 // planAgents is the agents plan. With --adopt every unowned regular file at
@@ -156,29 +157,8 @@ func dropAdopted(problems []string, adoptions []adoption) []string {
 	return kept
 }
 
-// freeDestination is the first of to, {stem}.1{ext}, {stem}.2{ext}, … that
-// neither exists nor is taken by an earlier adoption of this run, so an
-// adoption never replaces a file adopted before it.
-func freeDestination(to string, taken map[string]bool) (string, error) {
-	ext := filepath.Ext(to)
-	stem := strings.TrimSuffix(to, ext)
-	for n := 0; ; n++ {
-		candidate := to
-		if n > 0 {
-			candidate = fmt.Sprintf("%s.%d%s", stem, n, ext)
-		}
-		if taken[candidate] {
-			continue
-		}
-		_, err := os.Lstat(candidate)
-		if errors.Is(err, fs.ErrNotExist) {
-			return candidate, nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("inspect adopt destination %s: %w", candidate, err)
-		}
-	}
-}
+// freeDestination is the door both scopes' --adopt choose a destination by.
+var freeDestination = reconcile.FreeDestination
 
 // moveFile is atomicfile.Move; a variable so a test can refuse a move.
 var moveFile = atomicfile.Move
@@ -216,22 +196,12 @@ func (r *run) adoptOne(a adoption) error {
 	// A destination another writer created since freeDestination looked
 	// takes the next free suffix; any other refused move leaves the file in
 	// place, named, and its path stays the CONFLICT it is without --adopt.
-	var to string
-	for taken := map[string]bool{}; ; taken[to] = true {
-		to, err = freeDestination(a.to, taken)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-			return fmt.Errorf("adopt %s: %w", a.from, err)
-		}
-		err = moveFile(a.from, to)
-		if !errors.Is(err, fs.ErrExist) {
-			break
-		}
-	}
+	to, moveErr, err := reconcile.MoveAside(a.from, a.to, moveFile)
 	if err != nil {
-		r.skip(fmt.Sprintf("%s not adopted: move to %s: %v", a.from, to, err))
+		return err
+	}
+	if moveErr != nil {
+		r.skip(fmt.Sprintf("%s not adopted: move to %s: %v", a.from, to, moveErr))
 		return nil
 	}
 	r.add(VerbChange, "adopted "+a.from+" -> "+to, "")

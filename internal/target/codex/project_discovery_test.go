@@ -51,6 +51,7 @@ func TestWorkbenchParentProjects(t *testing.T) {
 					`{"version":1,"workbenchMarker":".example/workbench.json","codex":{"projects":["scribe"]}}`,
 				)
 			}
+			compiledOrientation(t, root)
 			result, err := Build(Options{Root: root, Home: home})
 			if err != nil || !result.OK {
 				t.Fatalf("build=%#v err=%v", result, err)
@@ -81,7 +82,7 @@ func TestNestedListedProjects(t *testing.T) {
 	}
 	writeCodexFixture(t, filepath.Join(root, "src", "api", ".claude", "agents", "clerk.md"), "---\ndescription: Clerk.\n---\nClerk.\n")
 	writeCodexFixture(t, filepath.Join(root, ".claude", "engine-sync.json"),
-		`{"version":1,"codex":{"projects":["src/api","src/web/app","src/skip"],"excludeProjects":["src/skip"]}}`)
+		`{"version":1,"orientation":"compiled","codex":{"projects":["src/api","src/web/app","src/skip"],"excludeProjects":["src/skip"]}}`)
 	result, err := Build(Options{Root: root, Home: home})
 	if err != nil || !result.OK {
 		t.Fatalf("build = %#v, %v", result, err)

@@ -113,7 +113,7 @@ func compileOpenCodeAgent(
 		}
 		return
 	}
-	preamble, err := config.RenderTemplate(policy.OpenCode.AgentPreamble, config.TemplateData{Name: name, Engine: "OpenCode", Source: filepath.ToSlash(rel), Root: "AGENTS.md", Models: modelMap})
+	preamble, err := config.RenderTemplate(policy.OpenCode.AgentPreamble, config.TemplateData{Name: name, Engine: "OpenCode", Source: filepath.ToSlash(rel), Root: policy.OrientationFile(), Models: modelMap})
 	if err != nil {
 		skip("render opencode.agentPreamble for %s: %v", path, err)
 		return

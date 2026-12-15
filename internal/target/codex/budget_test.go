@@ -74,7 +74,7 @@ func TestAGENTSChainBudget(t *testing.T) {
 	// measured, while the problem that kept it fails the run.
 	t.Run("a chain through a kept AGENTS.md is not measured", func(t *testing.T) {
 		root, home := projectRulesFixture(t)
-		writeCodexFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"codex":{"globalCommands":false,"modelMap":{"sonnet":"gpt-5"},"rootAdapter":"{{if .Engine}}{{.Bogus}}{{end}}"}}`)
+		writeCodexFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"orientation":"compiled","codex":{"globalCommands":false,"modelMap":{"sonnet":"gpt-5"},"rootAdapter":"{{if .Engine}}{{.Bogus}}{{end}}"}}`)
 		writeCodexFixture(t, filepath.Join(root, ".codex", "config.toml"), "project_doc_max_bytes = 1\n")
 		built, err := Build(Options{Root: root, Home: home})
 		if err != nil {

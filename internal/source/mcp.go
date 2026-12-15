@@ -8,14 +8,16 @@ import (
 )
 
 type MCPServer struct {
-	Name    string                     `json:"-"`
-	Command string                     `json:"command"`
-	Args    []string                   `json:"args"`
-	Env     map[string]string          `json:"env"`
-	URL     string                     `json:"url"`
-	Type    string                     `json:"type"`
-	Headers map[string]string          `json:"headers"`
-	Fields  map[string]json.RawMessage `json:"-"`
+	Name    string            `json:"-"`
+	Command string            `json:"command"`
+	Args    []string          `json:"args"`
+	Env     map[string]string `json:"env"`
+	URL     string            `json:"url"`
+	Type    string            `json:"type"`
+	Headers map[string]string `json:"headers"`
+	// HeadersHelper is the command that prints the server's request headers.
+	HeadersHelper string                     `json:"headersHelper"`
+	Fields        map[string]json.RawMessage `json:"-"`
 }
 
 func DecodeMCP(raw []byte) ([]MCPServer, error) {

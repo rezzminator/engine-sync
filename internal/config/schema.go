@@ -76,5 +76,5 @@ func schemaType(t reflect.Type) map[string]any {
 	}
 }
 func Effective(cfg Config) MachineFile {
-	return MachineFile{CommandDirs: cfg.CommandDirs, Version: cfg.Version, Codex: cfg.Codex, OpenCode: cfg.OpenCode, MCP: cfg.MCP, WorkbenchMarker: cfg.WorkbenchMarker, Rewrites: cfg.Rewrites, Machine: cfg.Machine}
+	return MachineFile{CommandDirs: cfg.CommandDirs, Version: cfg.Version, Codex: cfg.Codex, OpenCode: cfg.OpenCode, MCP: cfg.MCP, WorkbenchMarker: cfg.WorkbenchMarker, Orientation: cfg.Orientation, Rewrites: cfg.Rewrites, Machine: cfg.Machine}
 }

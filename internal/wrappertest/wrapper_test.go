@@ -345,18 +345,27 @@ func TestAuditDownloadLockRecovery(t *testing.T) {
 }
 
 func TestAuditUnavailableMarkResumesAtNextHook(t *testing.T) {
-	r := newRig(t, "")
-	project := filepath.Join(r.home, "project")
-	writeFile(t, filepath.Join(project, ".claude", "engine-sync.json"), `{"version":1}`, 0644)
-	env := []string{"CLAUDE_PROJECT_DIR=" + project}
-	if _, _, rc := r.run(t, `{"tool_input":{"file_path":"CLAUDE.md"}}`, env, "hook", "claude", "mark"); rc != 0 {
-		t.Fatal(rc)
-	}
-	binary := filepath.Join(r.home, "equipped")
-	writeFile(t, binary, "#!/bin/sh\nif [ \"$3\" = start ];then printf synced >\"$CLAUDE_PROJECT_DIR/synced\";fi\n", 0755)
-	out, errout, rc := r.run(t, `{}`, append(env, "ENGINE_SYNC_BIN="+binary), "hook", "claude", "stop")
-	if _, err := os.Stat(filepath.Join(project, "synced")); err != nil || rc != 0 {
-		t.Fatalf("next equipped hook lost edits: %s %s rc=%d err=%v", out, errout, rc, err)
+	// A project is known by its configuration, or by the file its last build
+	// left: a compiled AGENTS.md, or native orientation's .codex/config.toml.
+	for _, evidence := range []struct{ path, content string }{
+		{".claude/engine-sync.json", `{"version":1}`},
+		{".codex/config.toml", "project_doc_fallback_filenames = [\"CLAUDE.md\"]\n"},
+	} {
+		t.Run(evidence.path, func(t *testing.T) {
+			r := newRig(t, "")
+			project := filepath.Join(r.home, "project")
+			writeFile(t, filepath.Join(project, filepath.FromSlash(evidence.path)), evidence.content, 0644)
+			env := []string{"CLAUDE_PROJECT_DIR=" + project}
+			if _, _, rc := r.run(t, `{"tool_input":{"file_path":"CLAUDE.md"}}`, env, "hook", "claude", "mark"); rc != 0 {
+				t.Fatal(rc)
+			}
+			binary := filepath.Join(r.home, "equipped")
+			writeFile(t, binary, "#!/bin/sh\nif [ \"$3\" = start ];then printf synced >\"$CLAUDE_PROJECT_DIR/synced\";fi\n", 0755)
+			out, errout, rc := r.run(t, `{}`, append(env, "ENGINE_SYNC_BIN="+binary), "hook", "claude", "stop")
+			if _, err := os.Stat(filepath.Join(project, "synced")); err != nil || rc != 0 {
+				t.Fatalf("next equipped hook lost edits: %s %s rc=%d err=%v", out, errout, rc, err)
+			}
+		})
 	}
 }
 

@@ -79,7 +79,6 @@ func TestBuildCheckDoctorCompileOpenCodeTree(t *testing.T) {
 	for _, path := range []string{
 		filepath.Join(root, ".opencode", "agent", "worker.md"),
 		filepath.Join(root, ".opencode", "command", "tools-review.md"),
-		filepath.Join(root, ".opencode", "skills", "context-meter"),
 		filepath.Join(root, ".opencode", "opencode.jsonc"),
 		filepath.Join(root, ".opencode", "LICENSE"),
 		filepath.Join(root, ".opencode", "SECURITY.md"),

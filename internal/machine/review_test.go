@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/target/codex"
 	"github.com/rezzminator/engine-sync/internal/testjail"
 	"path/filepath"
@@ -73,6 +74,7 @@ func TestEveryCompiledCodexArtifactCarriesTheShellReview(t *testing.T) {
 			"---\n\nClose with `/code-review xhigh`.\n",
 	)
 	policy := fixtureMachinePolicy()
+	policy.Orientation = config.OrientationCompiled
 	if result, err := codex.RunProject(codex.Options{Root: root, Home: home, Mode: codex.ModeBuild, Config: &policy}); err != nil || !result.OK {
 		t.Fatalf("build: result=%#v err=%v", result, err)
 	}

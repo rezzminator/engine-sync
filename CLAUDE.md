@@ -6,12 +6,13 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 
 - binary: the Go program behind every command in `docs/interface.md` § Commands · `cmd/engine-sync/` · contract `docs/interface.md`
 - configuration: validated project `.claude/engine-sync.json` and global `~/.claude/engine-sync.json`, with provenance and schema · `internal/config/`
+- orientation: the configuration key naming the project file Codex and OpenCode read first — `compiled`, the default: `AGENTS.md` compiled from `CLAUDE.md`, its `.claude/rules` and `codex.rootAdapter`; `native`, opt-in: `CLAUDE.md`, reached by Codex through `project_doc_fallback_filenames`, no `AGENTS.md` written, no rules or adapter carried · `internal/config/orientation.go` · contract `docs/interface.md`
 - source model: one Claude parser and discovery, shared across targets · `internal/source/`
 - declaration: a machine agent source carrying `from:` · `internal/source/declarations.go` · contract `docs/interface.md` § Declarations
 - shared file: an `.md` below a subdirectory of the source agents directory, layered into a declaration through `extends` · `internal/source/declarations.go` · contract `docs/interface.md` § Declarations
 - generated agent: the Claude agent file a declaration renders to; render is the verb · `internal/source/declarations.go` · contract `docs/interface.md` § Declarations
 - variant: spelled only in the published `variants pin` verb and the printed `VARIANT-INVALID`; everywhere else, declaration
-- Codex compiler: `AGENTS.md`, `.codex/**`, the role TOMLs and the global commands · `internal/target/codex/`
+- Codex compiler: `.codex/**`, the project skills link `{project}/.agents/skills`, `AGENTS.md` under `compiled` orientation, the role TOMLs and the global commands · `internal/target/codex/`
 - OpenCode compiler: `.opencode/**` · `internal/target/opencode/`
 - machine scope: the machine-level Codex roles, Claude agent links and both targets' commands, with their retirements and `doctor --machine` rows, where an owned undeclared file marked by `machine.managedBy` fails `ORPHAN` · `internal/machine/`
 - version guard: the per-root writer record and lock; an older binary refuses a root a newer one wrote (`NEWER-WRITER`) · `internal/guard/`, records under `{engine-sync state}/writers/`
@@ -32,7 +33,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 
 - Affected: `go test ./internal/{pkg}/ -run {Test} -count=1`, or `./cmd/engine-sync/`
 - Full: `go test ./...`; permanent project and machine fixtures live in `testdata/projects/`.
-- Golden: `scripts/golden-projects.py --binary PATH --fixture {plain|integration}` rewrites `testdata/projects/{fixture}/golden/artifacts.json`.
+- Golden: `scripts/golden-projects.py --binary PATH --fixture {plain|integration}` rewrites `testdata/projects/{fixture}/golden/artifacts.json` (`compiled` orientation) and `testdata/projects/{fixture}/golden/artifacts-native.json` (`native`).
 - Tree: `scripts/check-tree_test.sh`, then `LEAK_TERMS={checkout}/scripts/leak-terms.txt scripts/check-tree.sh` (`LEAK_TERMS` defaults to `{checkout}/scripts/leak-terms.txt`). With no terms supplied, `publication` prints GAP and the run exits 3 when nothing else failed: no pass, no red; a named unusable file is ERROR.
 - Static: install the staticcheck version in `scripts/tool-versions.txt`, then `staticcheck ./...`.
 - Lint: `go vet ./...`, and `"$(go env GOROOT)/bin/gofmt" -l .` printing nothing.

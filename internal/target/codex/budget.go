@@ -25,7 +25,8 @@ const projectDocMaxBytes = 32 << 10
 // project_doc_max_bytes: a warning in a build, which writes it whole, and a
 // failure in check, never a cut. An unreadable limit is an error. A chain
 // through a kept AGENTS.md, whose bytes this build did not make, is not
-// measured.
+// measured. Native orientation passes each project's CLAUDE.md instead, the
+// chain Codex reads through project_doc_fallback_filenames.
 func agentsBudget(root, home string, cfg config.Config, orientations []artifact.Artifact) ([]diag.Diagnostic, error) {
 	if len(orientations) == 0 {
 		return nil, nil

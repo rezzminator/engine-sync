@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -143,7 +144,18 @@ func TestReviewProjectUsageAndFailures(t *testing.T) {
 			t.Errorf("usage %v rc=%d: %s%s", args, rc, &out, &errOut)
 		}
 	}
+	// Native: a hand-written AGENTS.md is read in place of the source, never a conflict.
+	putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"native"}`)
 	var out, errOut bytes.Buffer
+	wantOut := "write " + filepath.Join(root, ".codex", "config.toml") + " \nwrite " + filepath.Join(root, ".opencode", "opencode.jsonc") + " \n"
+	wantErr := "engine-sync codex: warning: ORIENTATION " + filepath.Join(root, "AGENTS.md") + " is hand-written: Codex and OpenCode read it in place of CLAUDE.md\n"
+	if rc := dispatch([]string{"plan", root}, &out, &errOut, e); rc != 0 || out.String() != wantOut || errOut.String() != wantErr {
+		t.Errorf("native plan rc=%d, want 0\nstdout %q\nwant   %q\nstderr %q\nwant   %q", rc, &out, wantOut, &errOut, wantErr)
+	}
+	// Compiled: engine-sync would write it, so it is a conflict.
+	putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"compiled"}`)
+	out.Reset()
+	errOut.Reset()
 	if rc := dispatch([]string{"plan", root}, &out, &errOut, e); rc != 1 || !strings.Contains(errOut.String(), "CONFLICT") {
 		t.Errorf("silent plan rc=%d: %s%s", rc, &out, &errOut)
 	}
@@ -259,7 +271,8 @@ func TestProjectPluginLogOutcomes(t *testing.T) {
 			root, home, logs := testjail.Scratch(t), testjail.Scratch(t), testjail.Scratch(t)
 			putProjectFile(t, root, "CLAUDE.md", "# Sample\n")
 			if tc.conflict {
-				putProjectFile(t, root, "AGENTS.md", "foreign")
+				putProjectFile(t, root, ".claude/engine-sync.json", `{"version":1,"orientation":"native"}`)
+				putProjectFile(t, root, ".codex/config.toml", "project_doc_fallback_filenames = [\"GUIDE.md\"]\n")
 			}
 			e := env{sessionID: "s1", get: func(k string) string {
 				if k == "HOME" {
@@ -549,4 +562,133 @@ func TestMachineScopeIgnoresDisable(t *testing.T) {
 			}
 		}
 	}
+}
+
+// --adopt moves an unowned regular file at a whole-file output's path aside;
+// without it the file stays a CONFLICT.
+func TestProjectBuildAdopt(t *testing.T) {
+	root, home := testjail.Scratch(t), testjail.Scratch(t)
+	putProjectFile(t, root, "CLAUDE.md", "# Sample\n")
+	putProjectFile(t, root, ".claude/agents/reader.md", "---\nname: reader\ndescription: Reads files.\ntools: Read\n---\nRead.\n")
+	hand := filepath.Join(root, ".codex", "agents", "reader.toml")
+	putProjectFile(t, root, ".codex/agents/reader.toml", "hand = true\n")
+	vars := map[string]string{"HOME": home, "CLAUDE_PROJECT_DIR": root}
+	e := env{get: func(key string) string { return vars[key] }}
+	run := func(args ...string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		return dispatch(args, &out, &errOut, e), out.String(), errOut.String()
+	}
+	assertHand := func(label string) {
+		t.Helper()
+		if raw, err := os.ReadFile(hand); err != nil || string(raw) != "hand = true\n" {
+			t.Fatalf("%s: %s = %q (%v)", label, hand, raw, err)
+		}
+	}
+
+	rc, _, errOut := run("codex", "build", root)
+	if rc != 1 || !strings.Contains(errOut, "CONFLICT "+hand+" — exists without a generated marker; not touching it") {
+		t.Fatalf("build without --adopt rc=%d: %s", rc, errOut)
+	}
+	assertHand("build without --adopt")
+
+	rc, out, errOut := run("plan", "--adopt", root)
+	adopt := regexp.MustCompile(`(?m)^adopt ` + regexp.QuoteMeta(hand) + ` (\S+)$`).FindStringSubmatch(out)
+	if rc != 0 || adopt == nil || strings.Contains(errOut, "CONFLICT") {
+		t.Fatalf("plan --adopt rc=%d out=%s err=%s", rc, out, errOut)
+	}
+	assertHand("plan --adopt")
+	if _, err := os.Lstat(adopt[1]); !os.IsNotExist(err) {
+		t.Fatalf("plan --adopt created %s: %v", adopt[1], err)
+	}
+
+	rc, _, errOut = run("codex", "build", "--adopt", root)
+	if rc != 0 || !strings.Contains(errOut, "adopted "+hand+" -> "+adopt[1]) {
+		t.Fatalf("build --adopt rc=%d: %s", rc, errOut)
+	}
+	if raw, err := os.ReadFile(adopt[1]); err != nil || string(raw) != "hand = true\n" {
+		t.Fatalf("moved file %s = %q (%v)", adopt[1], raw, err)
+	}
+	if raw, err := os.ReadFile(hand); err != nil || !strings.Contains(string(raw), "reader") || strings.Contains(string(raw), "hand = true") {
+		t.Fatalf("generated %s = %q (%v)", hand, raw, err)
+	}
+	if rc, _, errOut = run("check", "--adopt", root); rc != 2 {
+		t.Fatalf("check --adopt rc=%d: %s", rc, errOut)
+	}
+
+	// OpenCode: an unowned file at a planned whole-file artifact's path moves
+	// aside and the artifact is written.
+	agent := filepath.Join(root, ".opencode", "agent", "reader.md")
+	putProjectFile(t, root, ".opencode/agent/reader.md", "hand opencode\n")
+	rc, out, errOut = run("plan", "--adopt", root)
+	moved := regexp.MustCompile(`(?m)^adopt ` + regexp.QuoteMeta(agent) + ` (\S+)$`).FindStringSubmatch(out)
+	if rc != 1 || moved == nil {
+		t.Fatalf("plan --adopt over %s rc=%d out=%s err=%s", agent, rc, out, errOut)
+	}
+	rc, _, errOut = run("opencode", "build", "--adopt", root)
+	if rc != 0 || !strings.Contains(errOut, "adopted "+agent+" -> "+moved[1]) {
+		t.Fatalf("opencode build --adopt rc=%d: %s", rc, errOut)
+	}
+	if raw, err := os.ReadFile(moved[1]); err != nil || string(raw) != "hand opencode\n" {
+		t.Fatalf("moved file %s = %q (%v)", moved[1], raw, err)
+	}
+	if raw, err := os.ReadFile(agent); err != nil || !strings.Contains(string(raw), "Read.") || strings.Contains(string(raw), "hand opencode") {
+		t.Fatalf("generated %s = %q (%v)", agent, raw, err)
+	}
+}
+
+// Switching a skill off for Codex turns the .agents/skills link into a
+// directory of per-skill links, and back, through the project commands.
+func TestAgentsSkillsShapeSwitch(t *testing.T) {
+	root, home := testjail.Scratch(t), testjail.Scratch(t)
+	putProjectFile(t, root, "CLAUDE.md", "# Sample\n")
+	putProjectFile(t, root, ".claude/skills/kept/SKILL.md", "---\nname: kept\ndescription: Kept.\n---\nKept.\n")
+	on := "---\nname: withheld\ndescription: Withheld.\n---\nWithheld.\n"
+	off := "---\nname: withheld\ndescription: Withheld.\nengines:\n  codex: false\n---\nWithheld.\n"
+	putProjectFile(t, root, ".claude/skills/withheld/SKILL.md", on)
+	vars := map[string]string{"HOME": home, "CLAUDE_PROJECT_DIR": root}
+	e := env{get: func(key string) string { return vars[key] }}
+	run := func(args ...string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		return dispatch(args, &out, &errOut, e), out.String(), errOut.String()
+	}
+	skills := filepath.Join(root, ".agents", "skills")
+	assertLink := func(label string) {
+		t.Helper()
+		if link, err := os.Readlink(skills); err != nil || link != "../.claude/skills" {
+			t.Fatalf("%s: %s -> %q (%v), want ../.claude/skills", label, skills, link, err)
+		}
+	}
+	if rc, _, errOut := run("codex", "build", root); rc != 0 {
+		t.Fatalf("first build rc=%d: %s", rc, errOut)
+	}
+	assertLink("first build")
+
+	putProjectFile(t, root, ".claude/skills/withheld/SKILL.md", off)
+	keptLink := filepath.Join(skills, "kept")
+	rc, out, errOut := run("plan", "--engine", "codex", root)
+	wantPlan := "link " + keptLink + " ../../.claude/skills/kept\ndelete " + skills + " \n"
+	if rc != 0 || out != wantPlan || strings.Contains(errOut, "CONFLICT") {
+		t.Fatalf("plan after switching withheld off rc=%d\nstdout %q\nwant   %q\nstderr %s", rc, out, wantPlan, errOut)
+	}
+	assertLink("plan")
+	for _, action := range []string{"build", "check"} {
+		if rc, _, errOut := run("codex", action, root); rc != 0 {
+			t.Fatalf("%s with withheld off rc=%d: %s", action, rc, errOut)
+		}
+	}
+	entries, err := os.ReadDir(skills)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "kept" {
+		t.Fatalf("%s holds %v (%v), want only kept", skills, entries, err)
+	}
+	if link, err := os.Readlink(keptLink); err != nil || link != "../../.claude/skills/kept" {
+		t.Fatalf("%s -> %q (%v)", keptLink, link, err)
+	}
+
+	putProjectFile(t, root, ".claude/skills/withheld/SKILL.md", on)
+	for _, action := range []string{"build", "check"} {
+		if rc, _, errOut := run("codex", action, root); rc != 0 {
+			t.Fatalf("%s with withheld back on rc=%d: %s", action, rc, errOut)
+		}
+	}
+	assertLink("switched back")
 }

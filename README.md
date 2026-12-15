@@ -3,21 +3,21 @@
 **Carries a project's Claude Code agents, commands, skills and MCP servers to Codex and OpenCode, and keeps the mirrors in step after every turn**
 
 [![CI](https://github.com/rezzminator/engine-sync/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/rezzminator/engine-sync/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.11.4-blue)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.12.0-blue)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](https://docs.claude.com/en/docs/claude-code/plugins)
 [![Built with Professor](https://img.shields.io/badge/built%20with-Professor-8A2BE2)](https://github.com/rezzminator/professor)
 
-Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.claude/skills`, `.claude/rules`, `.mcp.json`. engine-sync compiles them into what Codex reads (`AGENTS.md`, `.codex/`, role TOMLs in each Codex home) and what OpenCode reads (`.opencode/`), and is the single writer of every one of those files. Codex and OpenCode install nothing.
+Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.claude/skills`, `.claude/rules`, `.mcp.json`. engine-sync carries them to what Codex reads (`.codex/` with its roles, hooks and MCP servers, role TOMLs in each Codex home, `.agents/skills`) and what OpenCode reads (`.opencode/`), and is the single writer of every one of those files. engine-sync compiles each project's `AGENTS.md` from `CLAUDE.md` with its `.claude/rules` and the Codex adapter; set `"orientation": "native"` to have both engines read `CLAUDE.md` in place instead, which writes no project `AGENTS.md` and carries neither the rules nor the adapter. Skills reach both engines through one link, and the `hooks` of `.claude/settings.json` become `.codex/hooks.json`. Codex and OpenCode install nothing.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `build` | Compile project artifacts; `--engine NAME`, `--dry-run` and project flags. |
+| `build` | Compile project artifacts; `--engine NAME`, `--dry-run`, `--adopt` and project flags. |
 | `check` | Read-only project findings; `--engine NAME` and project flags. |
 | `doctor` | Project findings and configuration sources, or `--machine` rows. |
-| `plan` | Read-only actions; `--engine NAME`, `--json` and project flags. |
+| `plan` | Read-only actions; `--engine NAME`, `--json`, `--adopt` and project flags. |
 | `codex` | `build`, `check`, `agents`; the existing Codex alias and role interface. |
 | `opencode` | `build`, `check`, `doctor`; the existing OpenCode alias. |
 | `config` | `show`, `validate`, `schema`; effective settings, validation and schema. |
@@ -28,6 +28,8 @@ Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.
 | `plugin-health` | The plugin's health check `plugins/engine-sync/libexec/doctor` runs: one `ok`, `WARN` or `FAIL` line per check; `--since RFC3339` (default 24 hours ago); writes nothing. |
 | `version` | Print the binary version; `--version` is an alias. |
 | `help` | Print usage and registered targets; `-h` and `--help` are aliases. |
+
+`--adopt` (`build`, `codex build`, `opencode build`, `plan`) moves an unowned regular file sitting where engine-sync wants to write a whole file into engine-sync's state directory, then writes it; `plan --adopt` only lists the moves. See [interface.md](docs/interface.md#project-commands).
 
 Exit codes: 0 pass, 1 a finding or failure, 2 a usage error, 75 a write refused because another live engine-sync process holds the lock (rerun once it finishes). The complete flag and JSON contract is [interface.md](docs/interface.md).
 
