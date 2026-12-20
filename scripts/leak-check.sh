@@ -20,6 +20,10 @@
 #                                     a known-public string a term matches inside
 #                                     stops failing while a real leak on the same
 #                                     line still does.
+#   !identity <address regex>         read and skipped: it names the commit
+#                                     addresses the shared terms file's owner may
+#                                     push under, judged by Professor's pre-push
+#                                     gate; this file scan reads no commits.
 # A TERMS FILE THAT IS NAMED BUT MISSING OR EMPTY IS A FAILURE (exit 1), never a
 # pass, and so is a scan of zero files. NO TERMS FILE SUPPLIED AT ALL (no LEAK_TERMS,
 # no scripts/leak-terms.txt) IS A GAP (exit 3): the scan could not run, which is
@@ -77,6 +81,7 @@ while IFS= read -r term || [[ -n "$term" ]]; do
   [[ -z "${term//[[:space:]]/}" ]] && continue
   case "$term" in
     '!ignore-token '*) ignore_tokens+=("${term#!ignore-token }"); continue ;;
+    '!identity '*) continue ;;
     '!'*) echo "leak-check: FAILED — unknown directive in $terms_file: $term" >&2; exit 1 ;;
   esac
   terms+=("$term")
