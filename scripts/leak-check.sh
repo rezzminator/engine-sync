@@ -22,7 +22,7 @@
 #                                     line still does.
 #   !identity <address regex>         read and skipped: it names the commit
 #                                     addresses the shared terms file's owner may
-#                                     push under, judged by Professor's pre-push
+#                                     push under, judged by the parent repo's pre-push
 #                                     gate; this file scan reads no commits.
 # A TERMS FILE THAT IS NAMED BUT MISSING OR EMPTY IS A FAILURE (exit 1), never a
 # pass, and so is a scan of zero files. NO TERMS FILE SUPPLIED AT ALL (no LEAK_TERMS,
