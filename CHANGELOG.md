@@ -2,6 +2,12 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
+## [0.12.1] — 2026-12-22
+
+### Fixed
+
+- The leak check reads and skips the shared terms file's `!identity` lines instead of refusing them as an unknown directive, so the scan runs with that file.
+
 ## [0.12.0] — 2026-12-15
 
 ### Changed
