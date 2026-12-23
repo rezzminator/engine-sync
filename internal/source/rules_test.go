@@ -79,3 +79,37 @@ func TestLoadProjectReadsEachProjectsRules(t *testing.T) {
 		t.Fatalf("problems=%q rules failed=%q app rules=%#v, want none, none and app's one", p.Problems, p.RulesFailed, p.Rules["app"])
 	}
 }
+
+// `visible-to:` narrows a rule to loops by name; an engine that spells a
+// plugin agent's ":" as "-" matches the same names.
+func TestRuleReaches(t *testing.T) {
+	file := filepath.Join(testjail.Scratch(t), "rule.md")
+	for _, tc := range []struct {
+		visibleTo, loop string
+		dashed, want    bool
+	}{
+		{"", "main", false, true},
+		{"visible-to: [main]", "scout", false, true},
+		{"visible-to: {include: [main]}", "main", false, true},
+		{"visible-to: {include: [main]}", "scout", false, false},
+		{"visible-to: {include: [main]}", "", false, true},
+		{"visible-to: {include: []}", "main", false, false},
+		{"visible-to: {include: ['pack:*']}", "pack:owl", false, true},
+		{"visible-to: {include: ['pack:*']}", "pack-owl", false, false},
+		{"visible-to: {include: ['pack:*']}", "pack-owl", true, true},
+		{"visible-to: {exclude: [scout]}", "scout", false, false},
+		{"visible-to: {exclude: [scout]}", "main", false, true},
+		{"visible-to: {include: ['pack:*'], exclude: ['pack:owl']}", "pack-owl", true, false},
+	} {
+		if err := os.WriteFile(file, []byte("---\npaths: src/**\n"+tc.visibleTo+"\n---\nBody.\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rule, err := source.ReadRule(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rule.Reaches(tc.loop, tc.dashed); got != tc.want {
+			t.Errorf("%q reaches %q (dashed %v) = %v, want %v", tc.visibleTo, tc.loop, tc.dashed, got, tc.want)
+		}
+	}
+}

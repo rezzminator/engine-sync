@@ -38,6 +38,8 @@ for orientation, golden in goldens:
     env.update(HOME=str(home), TMPDIR=str(scratch),
                XDG_STATE_HOME=str(jail / 'state'), XDG_DATA_HOME=str(home / '.local/share'),
                CLAUDE_PROJECT_DIR=str(root), GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
+    # An OpenCode that has run here, whatever this machine's PATH holds.
+    (home / '.local/share/opencode').mkdir(parents=True, exist_ok=True)
     commands = [['build', str(root)], ['check', str(root)], ['global']]
     if args.fixture == 'integration':
         commands[-1] += ['--source-repo', str(root)]
@@ -56,7 +58,9 @@ for orientation, golden in goldens:
             if not include or path.is_dir() and not path.is_symlink():
                 continue
             def normalize(text):
-                return text.replace(str(root), '{project}').replace(str(home), '{home}')
+                text = text.replace(str(root), '{project}').replace(str(home), '{home}').replace(str(jail), '{jail}')
+                # The OpenCode hook's digest covers its command, which names the jail.
+                return re.sub(r'const VERSION = "[0-9a-f]{64}"', 'const VERSION = "{digest}"', text)
             if path.is_symlink():
                 artifact = {'kind': 'link', 'target': normalize(os.readlink(path))}
             else:

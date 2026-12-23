@@ -519,3 +519,45 @@ func TestTheDoctorRunsPluginHealthReadOnly(t *testing.T) {
 		t.Errorf("the doctor created the cache: %v", err)
 	}
 }
+
+// The rules hook runs at every tool call: the wrapper starts a binary it
+// already verified, only while something waits for an "after" run, and exits 0
+// whatever the binary did.
+func TestTheRulesHookFastPath(t *testing.T) {
+	const blocking = "#!/bin/sh\nprintf 'got %s args=%s' \"$(cat)\" \"$*\"\nexit 2\n"
+	for _, tc := range []struct {
+		name                     string
+		verified, waits, overrid bool
+		args                     []string
+		want, wantErr            string
+	}{
+		{name: "verified", verified: true, want: "got in args=hook claude rules"},
+		{name: "not verified yet", wantErr: "engine-sync: path-scoped rules not delivered: no verified binary of version " + version + " yet\n"},
+		{name: "override", overrid: true, want: "got in args=hook claude rules"},
+		{name: "after, nothing waits", verified: true, args: []string{"after"}},
+		{name: "after, something waits", verified: true, waits: true, args: []string{"after"}, want: "got in args=hook claude rules after"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, "")
+			cached := filepath.Join(r.home, "versions", version)
+			writeFile(t, filepath.Join(cached, "engine-sync"), blocking, 0o755)
+			if tc.verified {
+				writeFile(t, filepath.Join(cached, ".verified-sha256"), "x\n", 0o644)
+			}
+			state := filepath.Join(r.home, "state")
+			extra := []string{"XDG_STATE_HOME=" + state}
+			if tc.waits {
+				writeFile(t, filepath.Join(state, "engine-sync", "rules", "waiting", "call"), "", 0o600)
+			}
+			if tc.overrid {
+				binary := filepath.Join(r.home, "override")
+				writeFile(t, binary, blocking, 0o755)
+				extra = append(extra, "ENGINE_SYNC_BIN="+binary)
+			}
+			out, errOut, code := r.run(t, "in", extra, append([]string{"hook", "claude", "rules"}, tc.args...)...)
+			if out != tc.want || errOut != tc.wantErr || code != 0 {
+				t.Fatalf("stdout %q stderr %q exit %d; want %q %q 0", out, errOut, code, tc.want, tc.wantErr)
+			}
+		})
+	}
+}

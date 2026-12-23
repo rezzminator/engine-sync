@@ -199,7 +199,7 @@ func TestAuditMachineFailures(t *testing.T) {
 			for _, line := range strings.Split(out, "\n") {
 				line = strings.Join(strings.Fields(line), " ")
 				if strings.HasPrefix(line, "change write ") && form != "foreign plan" {
-					name := strings.TrimPrefix(line, "change write ")
+					name, _, _ := strings.Cut(strings.TrimPrefix(line, "change write "), " (")
 					if _, err := os.Stat(name); err != nil {
 						t.Errorf("write reported before execution: %s", line)
 					}

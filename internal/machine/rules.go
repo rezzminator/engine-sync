@@ -14,13 +14,14 @@ import (
 	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	reconciler "github.com/rezzminator/engine-sync/internal/reconcile"
+	"github.com/rezzminator/engine-sync/internal/ruleproof"
 	"github.com/rezzminator/engine-sync/internal/source"
 	"github.com/rezzminator/engine-sync/internal/target/codex"
 )
 
 // globalRulesBudget is the always-on set's size past which doctor warns: every
 // agent of every project pays it. 13 KiB holds the always-on rules plus the
-// path-scoped rules' read-on-match pointers.
+// read-on-match pointers an engine with no proven hook gets.
 const globalRulesBudget = 13 << 10
 
 // openCodeInstructionsKey is the global OpenCode config's array of extra
@@ -62,16 +63,26 @@ func loadGlobalRules(home, claudeDir string, policy config.Config) (globalRules,
 	if err != nil {
 		return globalRules{}, err
 	}
+	transform, warnings, err := GlobalRuleTransform(home, claudeDir, policy)
+	if err != nil {
+		return globalRules{}, err
+	}
+	set.Warnings = warnings
+	set.RuleSet = codex.CompileRules(rules, set.Label, transform)
+	return set, nil
+}
+
+// GlobalRuleTransform is the transform a machine-global rule's body gets for
+// Codex and OpenCode; warnings name the command links its roster skipped.
+func GlobalRuleTransform(home, claudeDir string, policy config.Config) (transform func(body, source string) string, warnings []string, err error) {
 	// The plugin agent roster the agent and command twins use, so a rule names
 	// "flights:lander" by its Codex role "flights-lander" too.
 	roster := source.LoadMachineCommands(home, home, false, []string{claudeDir}, policy).AgentRoster
 	transform, problems, warnings := codex.RuleTransform(filepath.Join(claudeDir, "commands"), roster, policy)
 	if len(problems) != 0 {
-		return globalRules{}, fmt.Errorf("read the /command roster for rules: %s", strings.Join(problems, "; "))
+		return nil, nil, fmt.Errorf("read the /command roster for rules: %s", strings.Join(problems, "; "))
 	}
-	set.Warnings = warnings
-	set.RuleSet = codex.CompileRules(rules, set.Label, transform)
-	return set, nil
+	return transform, warnings, nil
 }
 
 func (r *run) rulesClaudeDir() string {
@@ -101,17 +112,18 @@ func (r *run) globalRules() error {
 	return errors.Join(r.codexRules(set), r.openCodeRules(set))
 }
 
-func rulesBlock(set globalRules) string {
-	if set.Body == "" {
+func rulesBlock(body string) string {
+	if body == "" {
 		return ""
 	}
-	return artifact.RulesBegin + "\n" + set.Body + artifact.RulesEnd + "\n"
+	return artifact.RulesBegin + "\n" + body + artifact.RulesEnd + "\n"
 }
 
 func (r *run) codexRules(set globalRules) error {
-	block := rulesBlock(set)
+	install := ruleInstall(r.options.Home, r.rulesClaudeDir())
 	var failed []error
 	for _, home := range r.codexHomes() {
+		block := rulesBlock(set.For(install.Codex(home)))
 		path := filepath.Join(home, "AGENTS.md")
 		content, mode, err := readOwnedFile(path)
 		if err != nil {
@@ -232,23 +244,33 @@ func rulesRows(options DoctorOptions) []Row {
 		rows = append(rows, Row{Level: LevelWarn, Message: "global-rules /command roster: " + warning})
 	}
 	for _, scoped := range set.Scoped {
-		rows = append(rows, Row{Level: LevelOK, Message: "global-rules PATH-SCOPED " + scoped + ` delivered to Codex and OpenCode as a read-on-match pointer note="neither engine has a path trigger; the loop reads the rule when it works on a matching file"`})
+		rows = append(rows, Row{Level: LevelOK, Message: "global-rules PATH-SCOPED " + scoped + ` delivered to Codex and OpenCode by the rule hook where its HOOK row says so, as a read-on-match pointer elsewhere`})
 	}
 	for _, targeted := range set.Targeted {
 		rows = append(rows, Row{Level: LevelOK, Message: "global-rules VISIBLE-TO " + targeted + ` delivered to every Codex and OpenCode loop note="visible-to narrows a rule on Claude Code only; Codex and OpenCode have no per-loop delivery"`})
-	}
-	if len(set.Body) > globalRulesBudget {
-		rows = append(rows, Row{Level: LevelWarn, Message: fmt.Sprintf("GLOBAL-BUDGET %d > %d bytes of always-on global rules, paid by every agent of every project", len(set.Body), globalRulesBudget)})
 	}
 	codexHomes := options.CodexHomes
 	if codexHomes == nil {
 		codexHomes = []string{filepath.Join(options.Home, ".codex")}
 	}
-	block := rulesBlock(set)
+	install, largest := ruleInstall(options.Home, claudeDir), 0
 	for _, home := range codexHomes {
-		rows = append(rows, codexRulesRow(home, block))
+		hook := install.Codex(home)
+		rows = append(rows, ruleHookRow("codex "+home, hook), codexRulesRow(home, set, hook))
+		largest = max(largest, len(set.For(hook)))
 	}
-	return append(rows, openCodeRulesRows(options.Home, set)...)
+	switch uses, err := install.UsesOpenCode(); {
+	case err != nil:
+		rows = append(rows, ruleHookRow("opencode", ruleproof.Verdict{Reason: err.Error()}))
+	case uses:
+		rows = append(rows, ruleHookRow("opencode", install.OpenCode()))
+	}
+	hook := install.OpenCode()
+	rows = append(rows, openCodeRulesRows(options.Home, set, hook)...)
+	if largest = max(largest, len(set.For(hook))); largest > globalRulesBudget {
+		rows = append(rows, Row{Level: LevelWarn, Message: fmt.Sprintf("GLOBAL-BUDGET %d > %d bytes of always-on global rules, paid by every agent of every project", largest, globalRulesBudget)})
+	}
+	return rows
 }
 
 func rulesRow(state reconciler.State, subject string) Row {
@@ -258,7 +280,8 @@ func rulesRow(state reconciler.State, subject string) Row {
 	return Row{Level: LevelFail, Message: "global-rules " + subject + " state=" + string(state) + ` hint="run engine-sync global"`}
 }
 
-func codexRulesRow(home, block string) Row {
+func codexRulesRow(home string, set globalRules, hook ruleproof.Verdict) Row {
+	block := rulesBlock(set.For(hook))
 	path := filepath.Join(home, "AGENTS.md")
 	subject := "codex " + path
 	content, _, err := readOwnedFile(path)
@@ -280,6 +303,8 @@ func codexRulesRow(home, block string) Row {
 	switch {
 	case next == content:
 		return rulesRow("ok", subject)
+	case hook.Proven && set.Body != "" && strings.Contains(content, rulesBlock(set.Body)):
+		return sparePointers(subject)
 	case block != "" && !strings.Contains(content, artifact.RulesBegin):
 		return rulesRow(reconciler.Missing, subject)
 	default:
@@ -287,9 +312,9 @@ func codexRulesRow(home, block string) Row {
 	}
 }
 
-func openCodeRulesRows(home string, set globalRules) []Row {
+func openCodeRulesRows(home string, set globalRules, hook ruleproof.Verdict) []Row {
 	compiled := compiledRulesFile(home)
-	want := compiledRules(set)
+	want := compiledRules(set, hook)
 	var rows []Row
 	current, _, err := readOwnedFile(compiled)
 	switch {
@@ -297,6 +322,8 @@ func openCodeRulesRows(home string, set globalRules) []Row {
 		rows = append(rows, Row{Level: LevelFail, Message: "global-rules ERROR opencode " + err.Error()})
 	case current == want:
 		rows = append(rows, rulesRow("ok", "opencode "+compiled))
+	case hook.Proven && current == compiledRules(set, ruleproof.Verdict{}):
+		rows = append(rows, sparePointers("opencode "+compiled))
 	case current == "":
 		rows = append(rows, rulesRow(reconciler.Missing, "opencode "+compiled))
 	default:

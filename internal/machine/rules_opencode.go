@@ -14,20 +14,22 @@ import (
 	"github.com/rezzminator/engine-sync/internal/atomicfile"
 	"github.com/rezzminator/engine-sync/internal/jsonc"
 	"github.com/rezzminator/engine-sync/internal/paths"
+	"github.com/rezzminator/engine-sync/internal/ruleproof"
 )
 
 // compiledRules is the OpenCode instruction file's wanted bytes; "" when the
 // file should not exist.
-func compiledRules(set globalRules) string {
-	if set.Body == "" {
+func compiledRules(set globalRules, hook ruleproof.Verdict) string {
+	body := set.For(hook)
+	if body == "" {
 		return ""
 	}
-	return artifact.GlobalMarker(artifact.Markdown, set.Label) + "\n\n" + set.Body
+	return artifact.GlobalMarker(artifact.Markdown, set.Label) + "\n\n" + body
 }
 
 func (r *run) openCodeRules(set globalRules) error {
 	compiled := compiledRulesFile(r.options.Home)
-	want := compiledRules(set)
+	want := compiledRules(set, ruleInstall(r.options.Home, r.rulesClaudeDir()).OpenCode())
 	if want == "" {
 		// The entry goes before its file, so it never names a missing one:
 		// an entry that could not be removed keeps the file it names.

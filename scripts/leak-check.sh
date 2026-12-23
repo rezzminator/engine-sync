@@ -20,6 +20,9 @@
 #                                     a known-public string a term matches inside
 #                                     stops failing while a real leak on the same
 #                                     line still does.
+#   !ignore-path <git glob>           a path never scanned at all — reported on
+#                                     every run, because an unannounced blind
+#                                     spot is a leak path.
 #   !identity <address regex>         read and skipped: it names the commit
 #                                     addresses the shared terms file's owner may
 #                                     push under, judged by the parent repo's pre-push
@@ -75,17 +78,23 @@ fi
 
 terms=()
 ignore_tokens=()
+ignore_paths=()
 while IFS= read -r term || [[ -n "$term" ]]; do
   term="${term%$'\r'}"
   [[ "$term" =~ ^[[:space:]]*# ]] && continue
   [[ -z "${term//[[:space:]]/}" ]] && continue
   case "$term" in
     '!ignore-token '*) ignore_tokens+=("${term#!ignore-token }"); continue ;;
+    '!ignore-path '*) ignore_paths+=("${term#!ignore-path }"); continue ;;
     '!identity '*) continue ;;
     '!'*) echo "leak-check: FAILED — unknown directive in $terms_file: $term" >&2; exit 1 ;;
   esac
   terms+=("$term")
 done < "$terms_file"
+if (( ${#ignore_paths[@]} > 0 )); then
+  # The globs come from the private terms file: a public CI log gets their count alone.
+  printf 'leak-check: %d configured path ignore(s) — NOT scanned, listed in the terms file\n' "${#ignore_paths[@]}" >&2
+fi
 if (( ${#terms[@]} == 0 )); then
   echo "leak-check: FAILED — terms file has zero usable terms: $terms_file" >&2
   echo "leak-check: an empty denylist finds nothing, which is not the same as finding no leak." >&2
@@ -116,6 +125,15 @@ fi
 # The terms file holds the private terms by design and is never scanned.
 terms_abs="$(cd "$(dirname "$terms_file")" && pwd)/$(basename "$terms_file")"
 
+is_ignored_path() {
+  local glob
+  for glob in ${ignore_paths[@]+"${ignore_paths[@]}"}; do
+    # shellcheck disable=SC2053 # the configured glob is matched as a pattern on purpose
+    [[ "$1" == $glob ]] && return 0
+  done
+  return 1
+}
+
 scan=()
 skipped=0
 for f in ${files[@]+"${files[@]}"}; do
@@ -126,6 +144,7 @@ for f in ${files[@]+"${files[@]}"}; do
   fi
   f_abs="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
   [[ "$f_abs" == "$terms_abs" ]] && continue
+  is_ignored_path "$f" && continue
   scan+=("$f")
 done
 

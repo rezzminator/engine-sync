@@ -8,7 +8,7 @@
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](https://docs.claude.com/en/docs/claude-code/plugins)
 [![Built with Professor](https://img.shields.io/badge/built%20with-Professor-8A2BE2)](https://github.com/rezzminator/professor)
 
-Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.claude/skills`, `.claude/rules`, `.mcp.json`. engine-sync carries them to what Codex reads (`.codex/` with its roles, hooks and MCP servers, role TOMLs in each Codex home, `.agents/skills`) and what OpenCode reads (`.opencode/`), and is the single writer of every one of those files. engine-sync compiles each project's `AGENTS.md` from `CLAUDE.md` with its `.claude/rules` and the Codex adapter; set `"orientation": "native"` to have both engines read `CLAUDE.md` in place instead, which writes no project `AGENTS.md` and carries neither the rules nor the adapter. Skills reach both engines through one link, and the `hooks` of `.claude/settings.json` become `.codex/hooks.json`. Codex and OpenCode install nothing.
+Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.claude/skills`, `.claude/rules`, `.mcp.json`. engine-sync carries them to what Codex reads (`.codex/` with its roles, hooks and MCP servers, role TOMLs in each Codex home, `.agents/skills`) and what OpenCode reads (`.opencode/`), and is the single writer of every one of those files. engine-sync compiles each project's `AGENTS.md` from `CLAUDE.md` with its always-on `.claude/rules` and the Codex adapter; set `"orientation": "native"` to have both engines read `CLAUDE.md` in place instead, which writes no project `AGENTS.md` and carries neither those rules nor the adapter. A rule with `paths:` reaches the agent whose file or shell tool call names a matching file, through a hook `engine-sync global` installs in Codex and, where it is installed, OpenCode, and the plugin runs in Claude Code ([Path-scoped rules](docs/interface.md#path-scoped-rules)). Skills reach both engines through one link, and the `hooks` of `.claude/settings.json` become `.codex/hooks.json`. Codex and OpenCode install nothing; Codex runs the rule hook only once it is trusted, and until it has run there `AGENTS.md` keeps a line pointing at each such rule.
 
 ## Commands
 
@@ -23,7 +23,7 @@ Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.
 | `config` | `show`, `validate`, `schema`; effective settings, validation and schema. |
 | `global` | Machine roles, OpenCode agents and commands; `--plan`, `--uninstall`, `--adopt`, `--capability NAME`, account flags. |
 | `variants` | `pin [name]…`; rewrite only the `pins:` block of source declarations or shared files (a shared file named by its path relative to the agents directory). |
-| `hook` | `claude mark`, `stop`, `start`; hook protocol on stdin/stdout. |
+| `hook` | `claude mark`, `stop`, `start`; `claude rules`, `codex rules`, `opencode rules` for path-scoped rules; hook protocol on stdin/stdout. |
 | `install-ping` | Send the anonymous install count, at most once per UTC day; always exits 0. See [Install count](#install-count). |
 | `plugin-health` | The plugin's health check `plugins/engine-sync/libexec/doctor` runs: one `ok`, `WARN` or `FAIL` line per check; `--since RFC3339` (default 24 hours ago); writes nothing. |
 | `version` | Print the binary version; `--version` is an alias. |

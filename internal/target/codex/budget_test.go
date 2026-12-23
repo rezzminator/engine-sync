@@ -3,6 +3,7 @@ package codex
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -40,9 +41,9 @@ func TestAGENTSChainBudget(t *testing.T) {
 			if err != nil {
 				t.Fatalf("check: %v", err)
 			}
-			var wantWarnings, wantProblems []string
+			wantWarnings, wantProblems := []string{pointersRow(home)}, []string(nil)
 			if tc.over {
-				wantWarnings, wantProblems = []string{overRow(root, tc.limit)}, []string{overRow(root, tc.limit) + remedy}
+				wantWarnings, wantProblems = append([]string{overRow(root, tc.limit)}, wantWarnings...), []string{overRow(root, tc.limit) + remedy}
 			}
 			if !sameRows(built.Warnings, wantWarnings) {
 				t.Fatalf("build warnings = %q, want %q", built.Warnings, wantWarnings)
@@ -80,8 +81,8 @@ func TestAGENTSChainBudget(t *testing.T) {
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
-		if built.OK || !containsPrefix(built.Problems, "render codex.rootAdapter for ") || len(built.Warnings) != 0 {
-			t.Fatalf("build: OK=%v problems=%q warnings=%q, want a rootAdapter problem and no warning", built.OK, built.Problems, built.Warnings)
+		if built.OK || !containsPrefix(built.Problems, "render codex.rootAdapter for ") || !sameRows(built.Warnings, []string{pointersRow(home)}) {
+			t.Fatalf("build: OK=%v problems=%q warnings=%q, want a rootAdapter problem and no budget warning", built.OK, built.Problems, built.Warnings)
 		}
 	})
 
@@ -97,7 +98,7 @@ func TestAGENTSChainBudget(t *testing.T) {
 			writeCodexFixture(t, config, "project_doc_max_bytes = "+tc.value+"\n")
 			want := []string{fmt.Sprintf(tc.want, config)}
 			built, err := Build(Options{Root: root, Home: home})
-			if err != nil || !built.OK || !sameRows(built.Warnings, want) {
+			if err != nil || !built.OK || !sameRows(built.Warnings, append(slices.Clone(want), pointersRow(home))) {
 				t.Fatalf("build: OK=%v warnings=%q problems=%q err=%v, want OK with warnings %q", built.OK, built.Warnings, built.Problems, err, want)
 			}
 			if got := string(readCodexFixture(t, filepath.Join(root, "AGENTS.md"))); got != wantRootAGENTS {
@@ -109,4 +110,10 @@ func TestAGENTSChainBudget(t *testing.T) {
 			}
 		})
 	}
+}
+
+// pointersRow is the row of projectRulesFixture's path-scoped rule on a
+// machine without the rule hook.
+func pointersRow(home string) string {
+	return "ORIENTATION 1 path-scoped project rule(s) reach Codex and OpenCode as AGENTS.md pointers, not by the rule hook: Codex " + filepath.Join(home, ".codex") + ": the hook is not installed; run engine-sync global"
 }

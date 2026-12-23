@@ -5,16 +5,20 @@ import (
 	"strings"
 
 	"github.com/rezzminator/engine-sync/internal/artifact"
+	"github.com/rezzminator/engine-sync/internal/ruleproof"
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
 )
 
-// RuleSet is one rules directory compiled for Codex and OpenCode, which have
-// no path trigger and no per-loop rule filter.
+// RuleSet is one rules directory compiled for Codex and OpenCode, which load
+// no rule by path and filter none per loop themselves.
 type RuleSet struct {
 	// Body is every always-on rule, transformed, and every path-scoped rule's
 	// read-on-match pointer, each under its `<!-- rule: … -->` line, in sorted
 	// relative-path order; "" when none.
 	Body string
+	// Unscoped is Body without the pointers, for an engine whose rule hook
+	// delivers the path-scoped rules (package ruleproof).
+	Unscoped string
 	// Scoped are the path-scoped rules' paths.
 	Scoped []string
 	// Targeted are always-on rules with a `visible-to:` key:
@@ -28,7 +32,7 @@ type RuleSet struct {
 // AGENTS.md.
 func CompileRules(rules []claudesource.Rule, label string, transform func(body, source string) string) RuleSet {
 	var set RuleSet
-	var blocks []string
+	var blocks, unscoped []string
 	for _, rule := range rules {
 		if rule.ReadErr != nil {
 			set.Broken = append(set.Broken, fmt.Sprintf("RULE-UNREADABLE %s: %v", rule.Path, rule.ReadErr))
@@ -55,10 +59,19 @@ func CompileRules(rules []claudesource.Rule, label string, transform func(body, 
 		if rule.VisibleTo {
 			set.Targeted = append(set.Targeted, rule.Path)
 		}
-		blocks = append(blocks, "<!-- rule: "+name+" -->\n"+compiled+"\n")
+		block := "<!-- rule: " + name + " -->\n" + compiled + "\n"
+		blocks, unscoped = append(blocks, block), append(unscoped, block)
 	}
-	set.Body = strings.Join(blocks, "\n")
+	set.Body, set.Unscoped = strings.Join(blocks, "\n"), strings.Join(unscoped, "\n")
 	return set
+}
+
+// For is the compiled text for a reader with this verdict on its rule hook.
+func (s RuleSet) For(hook ruleproof.Verdict) string {
+	if hook.Proven {
+		return s.Unscoped
+	}
+	return s.Body
 }
 
 // ruleTransformWith is the transform a rule body gets under options: the one

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 	"github.com/rezzminator/engine-sync/internal/artifact"
@@ -15,6 +16,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/diag"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	reconciler "github.com/rezzminator/engine-sync/internal/reconcile"
+	"github.com/rezzminator/engine-sync/internal/ruleproof"
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
 )
 
@@ -49,6 +51,8 @@ func RuleTransform(commandDir string, agents map[string]string, policy config.Co
 // projects, its /command roster and the transform they set.
 type projectRender struct {
 	root      string
+	home      string
+	policy    config.Config
 	cfg       Config
 	result    Result
 	projects  []string
@@ -56,6 +60,32 @@ type projectRender struct {
 	transform TransformOptions
 	// kept names, by problem, the output it costs: that output stays as it is.
 	kept map[string]string
+	// ruleHook is the verdict on this machine's rule hooks; nil until asked.
+	ruleHook *ruleproof.Verdict
+	notes    []diag.Diagnostic
+}
+
+// hookVerdict asks once whether every engine reading this project gets its
+// path-scoped rules from the hook; a verdict that could not be reached is
+// unproven.
+func (r *projectRender) hookVerdict(judge func(ruleproof.Install, []string) ruleproof.Verdict) ruleproof.Verdict {
+	if r.ruleHook != nil {
+		return *r.ruleHook
+	}
+	verdict := ruleproof.Verdict{}
+	targets, err := config.ResolveTargets(paths.Getenv, r.home, r.policy, config.Targets{})
+	if err != nil {
+		verdict.Reason = err.Error()
+	} else {
+		verdict = judge(ruleproof.Install{Home: r.home, ClaudeDir: targets.ClaudeConfigDirs[0], Get: paths.Getenv, Now: time.Now}, *targets.CodexHomes)
+	}
+	r.ruleHook = &verdict
+	return verdict
+}
+
+// note adds an informational row about the orientation.
+func (r *projectRender) note(path, message string) {
+	r.notes = append(r.notes, diag.Diagnostic{Severity: diag.Warning, Path: path, Message: "ORIENTATION " + message})
 }
 
 // keep reports messages as problems of the output at path, built from
@@ -69,7 +99,7 @@ func (r *projectRender) keep(path, source string, messages ...string) artifact.A
 }
 
 func newProjectRender(p *claudesource.Project, cfgAll config.Config) *projectRender {
-	r := &projectRender{root: p.Root, cfg: cfgAll.Codex, kept: map[string]string{}}
+	r := &projectRender{root: p.Root, home: p.Home, policy: cfgAll, cfg: cfgAll.Codex, kept: map[string]string{}}
 	if p.Workbench {
 		r.cfg.GlobalCommands = false
 	}
@@ -98,6 +128,7 @@ func (r *projectRender) orientations() []artifact.Artifact {
 	agentsDocumentTransform := r.transform
 	agentsDocumentTransform.ReplaceClaudeFile = true
 	var outputs []artifact.Artifact
+	pointers := 0
 	for _, project := range r.projects {
 		src, path := filepath.Join(r.root, project, "CLAUDE.md"), filepath.Join(r.root, project, "AGENTS.md")
 		content, ok := compileSourceMarkdown(src, agentsDocumentTransform, problem)
@@ -113,11 +144,16 @@ func (r *projectRender) orientations() []artifact.Artifact {
 			outputs = append(outputs, r.keep(path, src, rules.Broken...))
 			continue
 		}
-		if rules.Body != "" {
+		body := rules.Body
+		if len(rules.Scoped) != 0 {
+			body = rules.For(r.hookVerdict(func(i ruleproof.Install, homes []string) ruleproof.Verdict { return i.Project(r.root, homes) }))
+			pointers += len(rules.Scoped)
+		}
+		if body != "" {
 			if !strings.HasSuffix(content, "\n") {
 				content += "\n"
 			}
-			content += "\n" + rules.Body
+			content += "\n" + body
 		}
 		if project == "." {
 			adapter, err := config.RenderTemplate(r.cfg.RootAdapter, config.TemplateData{Engine: "Codex", Source: "CLAUDE.md", Root: "AGENTS.md", Models: r.cfg.ModelMap})
@@ -132,6 +168,9 @@ func (r *projectRender) orientations() []artifact.Artifact {
 			Path:    path,
 			Content: []byte(generatedHeader(filepath.ToSlash(rel)) + "\n" + content), Source: src, Syntax: artifact.Markdown,
 		})
+	}
+	if pointers != 0 && !r.ruleHook.Proven {
+		r.note("", fmt.Sprintf("%d path-scoped project rule(s) reach Codex and OpenCode as AGENTS.md pointers, not by the rule hook: %s", pointers, r.ruleHook.Reason))
 	}
 	return outputs
 }
@@ -249,9 +288,10 @@ func withDocFallback(output artifact.Artifact, native bool) artifact.Artifact {
 // nativeOrientations is what native orientation reads of each project: its
 // CLAUDE.md as Codex reads it, for the size check, and one informational row
 // for each hand-written AGENTS.md, which Codex and OpenCode read in its place,
-// and for project rules or a codex.rootAdapter no channel carries.
-func (r *projectRender) nativeOrientations() (documents []artifact.Artifact, notes []diag.Diagnostic) {
-	rules, unread := 0, []string{}
+// and for project rules or a codex.rootAdapter no channel carries (a proven
+// rule hook carries the path-scoped rules).
+func (r *projectRender) nativeOrientations() (documents []artifact.Artifact) {
+	rules, scoped, unread := 0, 0, []string{}
 	for _, project := range r.projects {
 		src := filepath.Join(r.root, project, "CLAUDE.md")
 		raw, err := r.transform.Source.Read(src)
@@ -264,27 +304,41 @@ func (r *projectRender) nativeOrientations() (documents []artifact.Artifact, not
 		switch header, err := paths.ReadHeader(agents); {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
-			notes = append(notes, diag.Diagnostic{Severity: diag.Warning, Path: agents, Message: fmt.Sprintf("ORIENTATION inspect %s: %v", agents, err)})
+			r.note(agents, fmt.Sprintf("inspect %s: %v", agents, err))
 		case !artifact.Claims(string(header)):
-			notes = append(notes, diag.Diagnostic{Severity: diag.Warning, Path: agents, Message: fmt.Sprintf("ORIENTATION %s is hand-written: Codex and OpenCode read it in place of CLAUDE.md", agents)})
+			r.note(agents, agents+" is hand-written: Codex and OpenCode read it in place of CLAUDE.md")
 		}
-		rules += len(r.result.Source.Rules[project])
+		for _, rule := range r.result.Source.Rules[project] {
+			if rule.Scope == nil {
+				rules++
+			} else {
+				scoped++
+			}
+		}
 		if failed, ok := r.result.Source.RulesFailed[project]; ok {
-			unread = append(unread, failed)
+			unread = append(unread, "unread: "+failed)
 		}
+	}
+	if scoped != 0 {
+		if hook := r.hookVerdict(ruleproof.Install.Engines); hook.Proven {
+			scoped = 0
+		} else {
+			unread = append(unread, fmt.Sprintf("%d of them path-scoped, which the rule hook would deliver: %s", scoped, hook.Reason))
+		}
+		rules += scoped
 	}
 	// The default adapter only describes a compiled AGENTS.md: it carries nothing.
 	adapter := r.cfg.RootAdapter != "" && r.cfg.RootAdapter != config.Default().Codex.RootAdapter
 	if rules != 0 || len(unread) != 0 || adapter {
-		message := fmt.Sprintf("ORIENTATION native: %d project rule file(s)", rules)
+		message := fmt.Sprintf("native: %d project rule file(s)", rules)
 		if adapter {
 			message += " and codex.rootAdapter"
 		}
 		message += ` reach no Codex or OpenCode session; "orientation": "compiled" carries them in AGENTS.md`
 		if len(unread) != 0 {
-			message += "; unread: " + strings.Join(unread, "; ")
+			message += "; " + strings.Join(unread, "; ")
 		}
-		notes = append(notes, diag.Diagnostic{Severity: diag.Warning, Message: message})
+		r.note("", message)
 	}
-	return documents, notes
+	return documents
 }
