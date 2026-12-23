@@ -1,4 +1,4 @@
-staticcheck v0.8.1
-claude-code 2.1.296
+staticcheck v0.8.2
+claude-code 2.1.355
 python3 3
 node 22

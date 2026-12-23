@@ -10,9 +10,20 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 )
+
+// lockContended is closed once a writer finds a root's lock held and starts waiting for it.
+func lockContended(t *testing.T) <-chan struct{} {
+	t.Helper()
+	waiting := make(chan struct{})
+	var once sync.Once
+	before := guard.Contended
+	t.Cleanup(func() { guard.Contended = before })
+	guard.Contended = func(string) { once.Do(func() { close(waiting) }) }
+	return waiting
+}
 
 func strconvQuote(value string) string { raw, _ := json.Marshal(value); return string(raw) }
 
@@ -57,14 +68,19 @@ func TestGuardedChecksTheWriterRecordUnderTheLock(t *testing.T) {
 		err  error
 		ran  bool
 	}
+	waiting := lockContended(t)
 	done := make(chan outcome, 1)
 	go func() {
 		ran := false
 		code, err := guarded(e, []string{root}, true, func() int { ran = true; return 0 })
 		done <- outcome{code, err, ran}
 	}()
-	// Give the older writer time to reach the lock the newer one holds.
-	time.Sleep(200 * time.Millisecond)
+	// The older writer reached the lock the newer one holds.
+	select {
+	case <-waiting:
+	case got := <-done:
+		t.Fatalf("older writer finished without waiting for the held lock: ran=%v code=%d err=%v", got.ran, got.code, got.err)
+	}
 	if err := guard.Save(state, root, "99.0.0", "/newer/engine-sync"); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 )
 
 func TestPreparationProtectsForeignFileFromMergeCallback(t *testing.T) {
@@ -53,11 +52,7 @@ func TestInspectReadsRegularFilesAndFileLinks(t *testing.T) {
 		outputs, problems = reconcile.Inspect([]artifact.Root{{Path: root, ValidateOnly: true}}, []artifact.Artifact{{Path: socket}, {Path: "/dev/null"}, {Path: regular, NativeMode: "subagent"}})
 		close(done)
 	}()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("inspection blocked opening a FIFO")
-	}
+	<-done // an inspection that opens the FIFO never returns: the run hangs here
 	if len(problems) != 0 || len(outputs) != 2 {
 		t.Fatalf("outputs=%+v problems=%v", outputs, problems)
 	}
