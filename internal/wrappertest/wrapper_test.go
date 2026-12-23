@@ -576,7 +576,7 @@ func TestAnIdleHookEndsBeforeTheBinary(t *testing.T) {
 		{name: "another project's edit", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": other + "\n"}},
 		{name: "this project's edit", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": other + "\n", "dirty/project-1": project + "\n"}, want: ran},
 		{name: "this project's edit, started through a link", hook: "stop", payload: `{}`, env: []string{"CLAUDE_PROJECT_DIR=" + linked}, state: map[string]string{"dirty/project-1": project + "\n"}, want: ran},
-		{name: "an unreadable flag", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": ""}, want: ran},
+		{name: "an empty flag", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": ""}, want: ran},
 		{name: "a refresh waiting", hook: "stop", payload: `{}`, state: map[string]string{"deferred/1": "x"}, want: ran},
 		{name: "no project named", hook: "stop", payload: `{}`, env: []string{"CLAUDE_PROJECT_DIR="}, want: ran},
 	} {
@@ -587,7 +587,8 @@ func TestAnIdleHookEndsBeforeTheBinary(t *testing.T) {
 				writeFile(t, filepath.Join(state, name), content, 0o600)
 			}
 			binary := filepath.Join(r.home, "child")
-			writeFile(t, binary, "#!/bin/sh\n[ \"$3\" = start ] || printf '%s' '"+ran+"'\n", 0o755)
+			writeFile(t, binary, "#!/bin/sh\n[ \"$3\" = start ] && exit 0\n"+
+				"[ \"$3\" = mark ] && [ -z \"$(cat)\" ] && exit 0\nprintf '%s' '"+ran+"'\n", 0o755)
 			env := append([]string{"ENGINE_SYNC_BIN=" + binary, "ENGINE_SYNC_STATE=" + state, "CLAUDE_PROJECT_DIR=" + project}, tc.env...)
 			out, stderr, code := r.run(t, tc.payload, env, "hook", "claude", tc.hook)
 			if out != tc.want || code != 0 {
