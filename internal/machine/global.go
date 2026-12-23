@@ -150,9 +150,9 @@ func RunMachine(options Options) Report {
 	if options.Uninstall && len(r.options.CodexHomes) == 0 {
 		r.options.CodexHomes = []string{filepath.Join(options.Home, ".codex")}
 	}
-	steps := []func() error{r.retireRenamedCodexAgents, r.wireAgents, r.globalCommands, r.openCodeCommands, r.globalRules}
+	steps := []func() error{r.retireRenamedCodexAgents, r.wireAgents, r.globalCommands, r.openCodeCommands, r.ruleHooks, r.globalRules}
 	if options.Uninstall {
-		steps = []func() error{r.globalCommands, r.openCodeCommands, r.unwireGeneratedAgents, r.globalRules}
+		steps = []func() error{r.globalCommands, r.openCodeCommands, r.unwireGeneratedAgents, r.ruleHooks, r.globalRules}
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {

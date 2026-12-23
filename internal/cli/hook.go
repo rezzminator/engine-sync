@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/hook"
+	"github.com/rezzminator/engine-sync/internal/rulehook"
 	"github.com/rezzminator/engine-sync/internal/target"
 	"io"
 	"time"
@@ -17,17 +18,21 @@ type stageRunner func(args []string) (int, string)
 type hookPayload = hook.Payload
 
 func runHook(args []string, stdout, stderr io.Writer, e env) int {
-	if len(args) != 2 || args[0] != "claude" {
-		if len(args) >= 1 && (args[0] == "codex" || args[0] == "opencode") {
-			// Path-scoped rule injection lands in P3 (docs/design rules): no
-			// hook entry calls it yet, and a call answers nothing.
+	if rulehook.Matches(args) {
+		home, err := e.home()
+		if err != nil {
+			fmt.Fprintln(stderr, err) // exit 0: the rule hook never fails a tool call
 			return 0
 		}
-		fmt.Fprintln(stderr, "usage: engine-sync hook claude mark|stop|start")
+		rulehook.Answer(args, e.stdin, stdout, stderr, e.get, home)
+		return 0
+	}
+	if len(args) != 2 || args[0] != "claude" {
+		fmt.Fprintln(stderr, "usage: engine-sync hook claude mark|stop|start | "+rulehook.Usage)
 		return 2
 	}
 	if args[1] != "mark" && args[1] != "stop" && args[1] != "start" {
-		fmt.Fprintln(stderr, "usage: engine-sync hook claude mark|stop|start")
+		fmt.Fprintln(stderr, "usage: engine-sync hook claude mark|stop|start | "+rulehook.Usage)
 		return 2
 	}
 	payload := readHookPayload(e.stdin, stderr, e)
@@ -52,7 +57,7 @@ func runHook(args []string, stdout, stderr io.Writer, e env) int {
 	case "start":
 		return hookStart(stderr, e, runner)
 	}
-	fmt.Fprintln(stderr, "usage: engine-sync hook claude mark|stop|start")
+	fmt.Fprintln(stderr, "usage: engine-sync hook claude mark|stop|start | "+rulehook.Usage)
 	return 2
 }
 

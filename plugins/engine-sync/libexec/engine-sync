@@ -4,6 +4,35 @@
 # off for 60 seconds; lock contention never waits in a hook. The doctor's
 # plugin-health mode writes, links and downloads nothing. A mark or stop with
 # nothing to do ends in idle_hook, before the binary is looked for.
+if [ "${1-}" = hook ] && [ "${2-}" = claude ] && [ "${3-}" = rules ]; then
+  # The path-scoped rules hook runs at every tool call: shell builtins, then
+  # the binary itself. It verifies and downloads nothing (the SessionStart hook
+  # does) and exits 0 whatever happened, since exit 2 would block the call.
+  if [ "${4-}" = after ]; then
+    state=${ENGINE_SYNC_STATE-}
+    case $state in /*) ;; *) state=${XDG_STATE_HOME-};case $state in /*) ;; *) state=${HOME-}/.local/state;;esac;state=$state/engine-sync;;esac
+    waits=
+    for entry in "$state"/rules/waiting/*; do [ -e "$entry" ] && waits=1;break;done
+    [ -n "$waits" ] || exit 0
+  fi
+  binary=${ENGINE_SYNC_BIN-}
+  if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
+    home=${ENGINE_SYNC_HOME-}
+    case $home in /*) ;; *) home=${XDG_DATA_HOME-};case $home in /*) ;; *) home=${HOME-}/.local/share;;esac;home=$home/engine-sync;;esac
+    version=
+    while IFS= read -r line; do
+      case $line in *'"version"'*) version=${line#*'"version"'};version=${version#*\"};version=${version%%\"*};break;;esac
+    done 2>/dev/null <"${0%/*}/../.claude-plugin/plugin.json"
+    case $version in ''|*[!0-9A-Za-z.+-]*) version=unknown;;esac
+    binary=$home/versions/$version/engine-sync
+    if [ ! -x "$binary" ] || [ ! -f "$home/versions/$version/.verified-sha256" ]; then
+      printf 'engine-sync: path-scoped rules not delivered: no verified binary of version %s yet\n' "$version" >&2
+      exit 0
+    fi
+  fi
+  "$binary" "$@"
+  exit 0
+fi
 mode=run
 [ "${1-}" = hook ] && mode=hook
 [ "${1-}" = plugin-health ] && mode=health

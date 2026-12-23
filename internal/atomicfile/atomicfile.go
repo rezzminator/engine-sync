@@ -174,6 +174,10 @@ func Symlink(target, path string) error {
 	return syncDirectory(filepath.Dir(path))
 }
 
+// SymlinkScratch makes a link nothing needs after a crash: unsynced, and
+// refused where path already is something.
+func SymlinkScratch(target, path string) error { return os.Symlink(target, path) }
+
 // link is os.Link; a variable so a test can make it cross a filesystem.
 var link = os.Link
 

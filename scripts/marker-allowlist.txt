@@ -64,3 +64,4 @@ scripts/check-tree.py	if unscanned:notes['spelling-professor']='— binary, not 
 scripts/check-tree_test.py	  if check=='spelling-professor':
 scripts/check-tree_test.py	   put('internal/unit/unit.go','package unit\n');(root/'blob.bin').write_bytes(b'professor\0')
 scripts/check-tree_test.py	   assert out.returncode==0 and out.stdout.splitlines()==['CHECK spelling-professor PASS — binary, not scanned: blob.bin'],('binary skip unnamed',out.stdout,out.stderr)
+plugins/engine-sync/README.md	claude plugin marketplace add rezzminator/professor

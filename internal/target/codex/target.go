@@ -305,19 +305,18 @@ func (Target) Render(p claudesource.Project, cfgAll config.Config) ([]artifact.A
 	projects := r.projects
 
 	var orientations []artifact.Artifact
-	var notes []diag.Diagnostic
 	if cfgAll.CompiledOrientation() {
 		orientations = r.orientations()
 		outputs = append(outputs, orientations...)
 	} else {
-		orientations, notes = r.nativeOrientations()
+		orientations = r.nativeOrientations()
 	}
 	budget, err := agentsBudget(root, p.Home, cfgAll, orientations)
 	if err != nil {
 		// The budget unchecked is its own verdict: a build warning, a check failure.
 		budget = []diag.Diagnostic{{Severity: diag.Warning, State: reconciler.OverBudget, Message: err.Error()}}
 	}
-	budget = append(budget, notes...)
+	budget = append(budget, r.notes...)
 
 	compileAgents(root, projects, cfgAll, transform, add, problem, warn, result)
 	compileRepoCommands(root, cfg, transform, roster, add, problem, warn, result)
