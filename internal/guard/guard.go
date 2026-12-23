@@ -71,6 +71,10 @@ func key(root string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
+// Contended is told a lock path found held, once, before the unbounded wait for it. Production leaves it empty;
+// a test sets it to learn that a writer reached the lock.
+var Contended = func(path string) {}
+
 // Lock takes the exclusive per-root lock under state and returns its release.
 // It blocks until a concurrent writer of the same root is done.
 func Lock(state, root string, wait ...time.Duration) (func() error, error) {
@@ -92,17 +96,19 @@ func Lock(state, root string, wait ...time.Duration) (func() error, error) {
 	if len(wait) > 0 && wait[0] > 0 {
 		deadline = time.Now().Add(wait[0])
 	}
+	mode := syscall.LOCK_EX | syscall.LOCK_NB
 	for {
-		mode := syscall.LOCK_EX
-		if !deadline.IsZero() {
-			mode |= syscall.LOCK_NB
-		}
 		err := syscall.Flock(int(file.Fd()), mode)
 		if err == nil {
 			break
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
 			return nil, errors.Join(fmt.Errorf("lock %s: %w", path, err), file.Close())
+		}
+		if deadline.IsZero() {
+			Contended(path)
+			mode = syscall.LOCK_EX
+			continue
 		}
 		if time.Now().After(deadline) {
 			owner := make([]byte, 1024)

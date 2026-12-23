@@ -2,6 +2,16 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
+## Unreleased
+
+### Changed
+
+- Built with Go 1.27.5, golang.org/x/text 0.45.0 and the current hujson; CI runs staticcheck 0.8.2 on Claude Code 2.1.355 with current GitHub Actions.
+
+### Fixed
+
+- A plugin log row written after an append cut short (a full disk) starts on its own line, so only the torn row is lost, not the next one too.
+
 ## [0.12.1] — 2026-12-22
 
 ### Fixed

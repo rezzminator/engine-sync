@@ -71,6 +71,10 @@ func TestPluginHealthLocks(t *testing.T) {
 			heldPath = h.Path
 		}
 	}
+	// The held lock was taken at now, so its age below is exact however long the steps above took.
+	if err := os.Chtimes(heldPath, now, now); err != nil {
+		t.Fatal(err)
+	}
 	// A held lock whose owner line names no pid: its fix never says "kill 0".
 	anonymous := filepath.Join(state, "locks", "zzzz.lock")
 	pluginHealthTestWrite(t, anonymous, "written by hand\n")

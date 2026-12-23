@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/rezzminator/engine-sync/internal/machine"
 	"github.com/rezzminator/engine-sync/internal/testjail"
@@ -278,6 +277,7 @@ func TestVariantsPinWaitsForTheWriterGuard(t *testing.T) {
 	putGeneratedDir(t, home)
 	putProjectFile(t, repo, "agents/lead.md", "---\nname: lead\ndescription: Leads.\ntools: Read\n---\nLead.\n")
 	putProjectFile(t, repo, "agents/lead-pro.md", "---\nname: lead-pro\nfrom: lead\n---\n")
+	waiting := lockContended(t)
 	done := make(chan int, 1)
 	early := false
 	_, err := guarded(e, []string{machine.GlobalRoot(filepath.Join(repo, "agents"))}, true, func() int {
@@ -289,7 +289,7 @@ func TestVariantsPinWaitsForTheWriterGuard(t *testing.T) {
 		case rc := <-done:
 			early = true
 			t.Errorf("pin finished rc=%d while another writer held the guard, want it waiting", rc)
-		case <-time.After(300 * time.Millisecond):
+		case <-waiting:
 		}
 		return 0
 	})

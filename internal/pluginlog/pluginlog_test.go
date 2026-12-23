@@ -112,3 +112,25 @@ func TestRecordAppendsRotatesAndHoldsRowsAcrossAFailure(t *testing.T) {
 		t.Errorf("held %d, screen %q, want 2 held rows and one screen line", failing.Held(), screen.String())
 	}
 }
+
+// TestRecordStartsAFreshLineAfterATornAppend: an append cut short (a full disk) leaves a partial line; the next row
+// starts on its own line, so only the torn row is lost. A whole last line and an empty file gain nothing.
+func TestRecordStartsAFreshLineAfterATornAppend(t *testing.T) {
+	row := `{"ts":"2026-11-01T05:00:00.000Z","plugin":"p","version":"1.2.3","level":"error","event":"e","msg":"m","where":"w"}` + "\n"
+	for _, tc := range []struct{ name, before, want string }{
+		{"a torn row", `{"ts":"2026-11-01T04:`, `{"ts":"2026-11-01T04:` + "\n" + row},
+		{"a whole row", "{}\n", "{}\n" + row},
+		{"an empty file", "", row},
+	} {
+		dir := testjail.Scratch(t)
+		path := filepath.Join(dir, "errors.jsonl")
+		if err := os.WriteFile(path, []byte(tc.before), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var screen bytes.Buffer
+		pluginlog.New("p", "1.2.3", dir, &screen, fixedNow).Record(pluginlog.Row{Level: "error", Event: "e", Msg: "m", Where: "w"})
+		if got := read(t, path); got != tc.want {
+			t.Errorf("%s: %s = %q, want %q; screen %q", tc.name, path, got, tc.want, screen.String())
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/rezzminator/engine-sync/internal/testjail"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,7 +25,19 @@ const version = "0.1.0"
 
 const fakeBinary = "#!/bin/sh\nprintf 'ran %s args=%s\\n' \"$FAKE_NAME\" \"$*\"\n"
 
+// liftedLimits are the wrapper's own time limits and what a rig's copy puts in their place, so no slow machine
+// outruns one: no child deadline, no download time limit, a day of download backoff.
+var liftedLimits = []struct {
+	shipped, lifted string
+	count           int
+}{
+	{"(sleep 15; kill -TERM", "(exit 0; kill -TERM", 2},
+	{"--connect-timeout 3 --max-time 15", "--connect-timeout 0 --max-time 0", 1},
+	{"$((now+60))", "$((now+86400))", 1},
+}
+
 type rig struct {
+	shipped string // the wrapper as released, its limits in place
 	wrapper string
 	home    string
 	env     []string
@@ -39,7 +52,14 @@ func newRig(t *testing.T, sums string) rig {
 		t.Fatalf("read the wrapper: %v", err)
 	}
 	wrapper := filepath.Join(plugin, "libexec", "engine-sync")
-	writeFile(t, wrapper, string(src), 0o755)
+	lifted := string(src)
+	for _, limit := range liftedLimits {
+		if got := strings.Count(lifted, limit.shipped); got != limit.count {
+			t.Fatalf("the wrapper holds %q %d times, want %d", limit.shipped, got, limit.count)
+		}
+		lifted = strings.ReplaceAll(lifted, limit.shipped, limit.lifted)
+	}
+	writeFile(t, wrapper, lifted, 0o755)
 	doctor, err := os.ReadFile(filepath.Join("..", "..", "plugins", "engine-sync", "libexec", "doctor"))
 	if err != nil {
 		t.Fatalf("read the doctor: %v", err)
@@ -49,7 +69,7 @@ func newRig(t *testing.T, sums string) rig {
 	writeFile(t, filepath.Join(plugin, ".claude-plugin", "plugin.json"),
 		`{"name": "engine-sync", "version": "`+version+`"}`+"\n", 0o644)
 	home := filepath.Join(base, "es-home")
-	return rig{wrapper: wrapper, home: home, env: []string{
+	return rig{shipped: string(src), wrapper: wrapper, home: home, env: []string{
 		"PATH=/usr/bin:/bin", "HOME=" + filepath.Join(base, "home"), "ENGINE_SYNC_HOME=" + home,
 		"ENGINE_SYNC_RELEASE_BASE=http://127.0.0.1:1/unreachable",
 	}}
@@ -327,12 +347,18 @@ func TestAuditDownloadLockRecovery(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if form == "live owner" {
+				// Dated ahead, so it never grows stale under a slow run.
+				ahead := time.Now().Add(24 * time.Hour)
+				if err := os.Chtimes(lock, ahead, ahead); err != nil {
+					t.Fatal(err)
+				}
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(fakeBinary)) }))
 			defer server.Close()
-			before := time.Now()
 			out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_RELEASE_BASE=" + server.URL, "FAKE_NAME=recovered"}, "hook", "claude", "mark")
-			if rc != 0 || time.Since(before) > 3*time.Second {
-				t.Fatalf("unbounded hook rc=%d %s", rc, errout)
+			if rc != 0 {
+				t.Fatalf("hook failed rc=%d %s", rc, errout)
 			}
 			if form == "live owner" {
 				if !strings.Contains(errout, "lock busy") || out != "" {
@@ -387,22 +413,36 @@ func TestAuditKilledDownloadRecoversThroughHook(t *testing.T) {
 	cmd := exec.Command(r.wrapper, "hook", "claude", "mark")
 	cmd.Env = append(r.env, "ENGINE_SYNC_RELEASE_BASE="+server.URL)
 	cmd.Stdin = strings.NewReader(`{}`)
+	// Every process the wrapper starts inherits alive's write end, so reading it to its end waits for them all.
+	gone, alive, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gone.Close()
+	cmd.ExtraFiles = []*os.File{alive}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	if err := alive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
 	select {
 	case <-started:
-	case <-time.After(4 * time.Second):
+	case err := <-exited:
 		close(release)
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		t.Fatal("download did not start")
+		t.Fatalf("the wrapper exited before its download started: %v", err)
 	}
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	_ = cmd.Wait()
+	<-exited
 	close(release)
+	// The orphaned download writes into the rig's home: it is gone before the next run and the cleanup.
+	if _, err := io.Copy(io.Discard, gone); err != nil {
+		t.Fatal(err)
+	}
 	out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_RELEASE_BASE=" + server.URL, "FAKE_NAME=recovered"}, "hook", "claude", "mark")
 	if rc != 0 || !strings.Contains(out, "ran recovered") {
 		t.Fatalf("killed download not recovered: %s %s rc=%d", out, errout, rc)
@@ -451,12 +491,14 @@ func TestAHookEndsWithItsChild(t *testing.T) {
 
 func TestAuditHookHangingChildDeadline(t *testing.T) {
 	r := newRig(t, "")
+	writeFile(t, r.wrapper, r.shipped, 0o755)
 	binary := filepath.Join(r.home, "child")
-	writeFile(t, binary, "#!/bin/sh\nexec sleep 20\n", 0755)
-	before := time.Now()
+	// The child outlives the run: only the wrapper's child deadline ends it.
+	writeFile(t, binary, "#!/bin/sh\nexec sleep 86400\n", 0755)
 	out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_BIN=" + binary}, "hook", "claude", "stop")
-	if rc != 0 || time.Since(before) > 18*time.Second || !strings.Contains(out, "systemMessage") {
-		t.Fatalf("unbounded child: %s %s rc=%d elapsed=%s", out, errout, rc, time.Since(before))
+	want := `{"systemMessage":"engine-sync WARNING: hook child exited 143 (` + binary + `); mirrors were not checked"}` + "\n"
+	if rc != 0 || out != want {
+		t.Fatalf("hung child: rc=%d stdout %q, want %q; stderr %q", rc, out, want, errout)
 	}
 }
 

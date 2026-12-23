@@ -305,10 +305,19 @@ func rotate(path string) (bool, error) {
 	return true, nil
 }
 
+// appendFile appends one row on its own line: after an append cut short (a full disk) it starts with a newline, in the
+// same write, so the torn row is the only one lost.
 func appendFile(path string, raw []byte) error {
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
+	}
+	torn, err := tornTail(file)
+	if err != nil {
+		return errors.Join(fmt.Errorf("read the last byte of %s: %w", path, err), file.Close())
+	}
+	if torn {
+		raw = append([]byte{'\n'}, raw...)
 	}
 	n, writeErr := file.Write(raw)
 	if writeErr == nil && n != len(raw) {
@@ -318,6 +327,19 @@ func appendFile(path string, raw []byte) error {
 		return fmt.Errorf("append %s: %w", path, err)
 	}
 	return nil
+}
+
+// tornTail reports whether file holds bytes after its last newline.
+func tornTail(file *os.File) (bool, error) {
+	info, err := file.Stat()
+	if err != nil || info.Size() == 0 {
+		return false, err
+	}
+	var last [1]byte
+	if _, err := file.ReadAt(last[:], info.Size()-1); err != nil {
+		return false, err
+	}
+	return last[0] != '\n', nil
 }
 
 func (l *Logger) fail(err error) {
