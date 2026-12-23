@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -428,6 +429,26 @@ func TestAuditHookCrashingAndEmptyChildren(t *testing.T) {
 	}
 }
 
+// A child that ends at once races the watchdog's start: a stop signal lost
+// there held the hook the watchdog's whole 15 seconds, one run in twenty on a
+// busy host.
+func TestAHookEndsWithItsChild(t *testing.T) {
+	r := newRig(t, "")
+	binary := filepath.Join(r.home, "child")
+	writeFile(t, binary, "#!/bin/sh\nexit 0\n", 0755)
+	var runs sync.WaitGroup
+	for range 60 {
+		runs.Go(func() {
+			before := time.Now()
+			_, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_BIN=" + binary}, "hook", "claude", "stop")
+			if took := time.Since(before); rc != 0 || took > 14*time.Second {
+				t.Errorf("a finished child's hook: rc=%d after %s: %s", rc, took, errout)
+			}
+		})
+	}
+	runs.Wait()
+}
+
 func TestAuditHookHangingChildDeadline(t *testing.T) {
 	r := newRig(t, "")
 	binary := filepath.Join(r.home, "child")
@@ -475,5 +496,61 @@ func TestTheDoctorRunsPluginHealthReadOnly(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(r.home, "versions")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the doctor created the cache: %v", err)
+	}
+}
+
+// A mark of a file no mirror compiles from and a stop with no edit waiting
+// answer before the binary runs; every other one still reaches it.
+func TestAnIdleHookEndsBeforeTheBinary(t *testing.T) {
+	const ran = "{\"systemMessage\":\"the binary ran\"}"
+	base := testjail.Scratch(t)
+	project, other := filepath.Join(base, "project"), filepath.Join(base, "other")
+	for _, dir := range []string{project, other} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(base, "linked")
+	if err := os.Symlink(project, linked); err != nil {
+		t.Fatal(err)
+	}
+	edit := func(path string) string { return `{"tool_input":{"file_path":"` + path + `","content":"x"}}` }
+	for _, tc := range []struct {
+		name, hook, payload string
+		state               map[string]string // files under the engine-sync state directory
+		env                 []string
+		want                string
+	}{
+		{name: "a plain file", hook: "mark", payload: edit("/p/main.go")},
+		{name: "a quoted key inside the content", hook: "mark", payload: `{"tool_input":{"file_path":"/p/a.go","content":"\"file_path\":\"/p/CLAUDE.md\""}}`},
+		{name: "an agent file", hook: "mark", payload: edit("/p/.claude/agents/a.md"), want: ran},
+		{name: "an orientation file", hook: "mark", payload: edit("/p/CLAUDE.md"), want: ran},
+		{name: "an MCP file", hook: "mark", payload: edit("/p/.mcp.json"), want: ran},
+		{name: "an escaped path", hook: "mark", payload: edit(`/p/\u002eclaude/a.md`), want: ran},
+		{name: "no path", hook: "mark", payload: `{}`, want: ran},
+		{name: "two paths", hook: "mark", payload: `{"a":{"file_path":"/p/a.go"},"tool_input":{"file_path":"/p/CLAUDE.md"}}`, want: ran},
+		{name: "a plain file with a refresh waiting", hook: "mark", payload: edit("/p/main.go"), state: map[string]string{"deferred/1": "x"}, want: ran},
+		{name: "no edit", hook: "stop", payload: `{}`},
+		{name: "another project's edit", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": other + "\n"}},
+		{name: "this project's edit", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": other + "\n", "dirty/project-1": project + "\n"}, want: ran},
+		{name: "this project's edit, started through a link", hook: "stop", payload: `{}`, env: []string{"CLAUDE_PROJECT_DIR=" + linked}, state: map[string]string{"dirty/project-1": project + "\n"}, want: ran},
+		{name: "an unreadable flag", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": ""}, want: ran},
+		{name: "a refresh waiting", hook: "stop", payload: `{}`, state: map[string]string{"deferred/1": "x"}, want: ran},
+		{name: "no project named", hook: "stop", payload: `{}`, env: []string{"CLAUDE_PROJECT_DIR="}, want: ran},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, "")
+			state := filepath.Join(r.home, "state")
+			for name, content := range tc.state {
+				writeFile(t, filepath.Join(state, name), content, 0o600)
+			}
+			binary := filepath.Join(r.home, "child")
+			writeFile(t, binary, "#!/bin/sh\n[ \"$3\" = start ] || printf '%s' '"+ran+"'\n", 0o755)
+			env := append([]string{"ENGINE_SYNC_BIN=" + binary, "ENGINE_SYNC_STATE=" + state, "CLAUDE_PROJECT_DIR=" + project}, tc.env...)
+			out, stderr, code := r.run(t, tc.payload, env, "hook", "claude", tc.hook)
+			if out != tc.want || code != 0 {
+				t.Fatalf("%s = %d %q %q, want stdout %q", tc.hook, code, out, stderr, tc.want)
+			}
+		})
 	}
 }
