@@ -2,10 +2,11 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
-## Unreleased
+## [0.13.0] — 2026-12-24
 
 ### Added
 
+- Path-scoped rules reach the agent on Claude Code, Codex and OpenCode: a tool call that names a file, in a shell command too, gets the full text of every `.claude/rules` file whose `paths:` matches, once per agent context and again after a compaction. `engine-sync global` installs the hook in Codex, which asks you to trust it under `/hooks`, and in OpenCode. Where the hook is proven, a compiled `AGENTS.md` and the global rules drop their read-on-match pointers.
 - OpenCode shows your skills in its slash menu: each user-invocable Claude skill, of a served config dir or a project's `.claude/skills`, gets a thin command (`command/{name}.md`) that loads the skill. A skill with `user-invocable: false` or `engines: opencode: false` gets none, and a command holding the name wins.
 
 ### Changed
@@ -14,6 +15,7 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ### Fixed
 
+- The `Stop` hook answers in about 11 ms when there is nothing to rebuild and can no longer hang.
 - A plugin log row written after an append cut short (a full disk) starts on its own line, so only the torn row is lost, not the next one too.
 
 ## [0.12.1] — 2026-12-22
