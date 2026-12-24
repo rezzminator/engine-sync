@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/rezzminator/engine-sync/internal/paths"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -21,7 +24,10 @@ type Rule struct {
 	// VisibleTo reports a `visible-to:` key: it narrows the
 	// rule's loops on Claude Code only.
 	VisibleTo bool
-	Body      string
+	// Include and Exclude are the `visible-to:` loop names; both nil reach
+	// every loop, as a value that is no such mapping does.
+	Include, Exclude []string
+	Body             string
 	// ParseErr is a header that does not parse: the rule is reported, never
 	// compiled.
 	ParseErr error
@@ -40,28 +46,67 @@ func Rules(dir string, read func(string) ([]byte, error)) ([]Rule, error) {
 	}
 	rules := make([]Rule, 0, len(rels))
 	for _, rel := range rels {
-		path := filepath.Join(dir, rel)
-		rule := Rule{Path: path, Rel: filepath.ToSlash(rel)}
-		raw, err := read(path)
-		if err != nil {
-			rule.ReadErr = err
-			rules = append(rules, rule)
-			continue
-		}
-		front, body, err := Parse(string(raw))
-		if err != nil {
-			rule.ParseErr = err
-			rules = append(rules, rule)
-			continue
-		}
-		rule.Body = body
-		rule.Scope = scopeGlobs(MapValue(front.Node, "paths"))
-		if visibleTo := MapValue(front.Node, "visible-to"); visibleTo != nil && visibleTo.Tag != "!!null" {
-			rule.VisibleTo = true
-		}
-		rules = append(rules, rule)
+		rules = append(rules, loadRule(filepath.Join(dir, rel), filepath.ToSlash(rel), read))
 	}
 	return rules, nil
+}
+
+// ReadRule reads the one rule file at path; one that cannot be read or parsed
+// is an error.
+func ReadRule(path string) (Rule, error) {
+	rule := loadRule(path, filepath.Base(path), paths.ReadRegular)
+	return rule, errors.Join(rule.ReadErr, rule.ParseErr)
+}
+
+func loadRule(path, rel string, read func(string) ([]byte, error)) Rule {
+	rule := Rule{Path: path, Rel: rel}
+	raw, err := read(path)
+	if err != nil {
+		rule.ReadErr = err
+		return rule
+	}
+	front, body, err := Parse(string(raw))
+	if err != nil {
+		rule.ParseErr = err
+		return rule
+	}
+	rule.Body = body
+	rule.Scope = scopeGlobs(MapValue(front.Node, "paths"))
+	if visibleTo := MapValue(front.Node, "visible-to"); visibleTo != nil && visibleTo.Tag != "!!null" {
+		rule.VisibleTo = true
+		rule.Include, rule.Exclude = loopNames(visibleTo)
+	}
+	return rule
+}
+
+// loopNames is a `visible-to:` mapping's two lists; a value of another shape
+// narrows nothing.
+func loopNames(value *yaml.Node) (include, exclude []string) {
+	var names struct {
+		Include []string `yaml:"include"`
+		Exclude []string `yaml:"exclude"`
+	}
+	if value.Decode(&names) != nil {
+		return nil, nil
+	}
+	return names.Include, names.Exclude
+}
+
+// Reaches reports whether `visible-to:` lets the rule reach loop, `main` or an
+// agent type with `*` matching any run; an unnamed loop gets every rule.
+// dashed is an engine whose agent names spell a plugin agent's `:` as `-`.
+func (r Rule) Reaches(loop string, dashed bool) bool {
+	if loop == "" {
+		return true
+	}
+	named := func(pattern string) bool {
+		if dashed {
+			pattern, loop = strings.ReplaceAll(pattern, ":", "-"), strings.ReplaceAll(loop, ":", "-")
+		}
+		ok, err := path.Match(pattern, loop)
+		return ok && err == nil
+	}
+	return (r.Include == nil || slices.ContainsFunc(r.Include, named)) && !slices.ContainsFunc(r.Exclude, named)
 }
 
 // scopeGlobs is a `paths:` value, a list or one scalar, as its globs; nil

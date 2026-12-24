@@ -18,7 +18,9 @@ func TestCommandExitCodes(t *testing.T) {
 		{[]string{"codex", "bogus"}, 2},
 		{[]string{"opencode", "bogus"}, 2},
 		{[]string{"hook", "claude"}, 2},
-		{[]string{"hook", "codex", "inject"}, 0},
+		{[]string{"hook", "codex", "rules"}, 2},
+		{[]string{"hook", "opencode", "rules", "dir"}, 2},
+		{[]string{"hook", "claude", "rules", "before"}, 2},
 	} {
 		var stdout, stderr bytes.Buffer
 		if got := dispatch(tc.args, &stdout, &stderr, e); got != tc.want {
@@ -38,5 +40,15 @@ func TestMachineUsageNamesCapability(t *testing.T) {
 				t.Fatalf("usage omits the capability flag: %q", first)
 			}
 		})
+	}
+}
+
+// The rule hook never fails a tool call, a run without a home directory included.
+func TestRuleHookWithoutAHomeExitsZero(t *testing.T) {
+	t.Setenv("HOME", "")
+	var stdout, stderr strings.Builder
+	code := runHook([]string{"claude", "rules"}, &stdout, &stderr, env{get: func(string) string { return "" }})
+	if code != 0 || stdout.String() != "" || stderr.String() != "resolve home directory: $HOME is not defined\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
 }

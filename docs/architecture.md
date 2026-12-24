@@ -18,7 +18,7 @@ The CLI resolves policy and destinations, snapshots Claude sources, renders each
 
 `target.Target` supplies Name, Roots, Render and Validate. Roots describe managed output surfaces, optional validation-only surfaces, foreign native-file inspection and the enclosing write boundary. Artifacts describe a file, link or fenced region, its source, mode and syntax. Validators inspect rendered artifacts and declared existing native surfaces; unrelated files stay outside their consumer surface.
 
-The project orientation mode (`native` or `compiled`) is decided once, where the policy resolves, and every target asks that answer instead of deciding for itself. Natively the Codex target writes an owned fallback-filename region into the project's Codex config and compiles no `AGENTS.md`, since both engines read `CLAUDE.md`; compiled, it compiles `AGENTS.md` as before. A project's skills travel by one directory link both engines read, not a link per skill. Project hooks are a source-to-artifact carry beside MCP: the Claude settings' `hooks` become a Codex hooks file, entries Codex cannot run are skipped with a warning, and OpenCode gets none.
+The project orientation mode (`native` or `compiled`) is decided once, where the policy resolves, and every target asks that answer instead of deciding for itself. Natively the Codex target writes an owned fallback-filename region into the project's Codex config and compiles no `AGENTS.md`, since both engines read `CLAUDE.md`; compiled, it compiles `AGENTS.md` as before. A project's skills travel by one directory link both engines read, not a link per skill; OpenCode, whose slash menu lists no skill, also gets a thin command per user-invocable skill, in both scopes. Project hooks are a source-to-artifact carry beside MCP: the Claude settings' `hooks` become a Codex hooks file, entries Codex cannot run are skipped with a warning, and OpenCode gets none.
 
 Codex rewrites model aliases in body text and command references to skill spellings. OpenCode maps model pins in frontmatter and rewrites command references; its body text does not swap model aliases. Configured literal rewrites run after built-in transformations. Codex review translation uses optional policy for model, effort and prompt. With no review policy, a bare invocation becomes `codex review`.
 
@@ -71,12 +71,15 @@ Canonical public terms are source, target, artifact, mirror, marker, project sco
 | installping | The anonymous install count: one bounded ping per UTC day, its id and day files, the manifest's version |
 | engine | Shared rendering, validation and reconciliation pipeline |
 | reconcile | Filesystem plan, ownership, kept outputs and selective cleanup |
-| machine | Account targets and machine source mirrors through the pipeline; global always-on rules; retirements and doctor --machine rows |
+| machine | Account targets and machine source mirrors through the pipeline; global always-on rules and the rule hooks; retirements and doctor --machine rows |
 | cliargs | Flag sets, exit codes and usage every command shares; the extraction that keeps cli inside the size-cmd budget |
 | pluginlog | engine-sync's own logging module: bounded level files, rotation, held rows |
 | runlog | The adapter onto pluginlog: where engine-sync's rows go and which rows a project command writes |
 | pluginhealth | The plugin doctor behind `plugin-health`: health lines over the logs, locks, binary, global file and writer records |
 | hook | Payload, scope, dirty store and lifecycle stages |
+| ruledelivery | The path-scoped rules a tool call's files match, once per agent context, for all three engines |
+| rulehook | `hook {engine} rules`: one run's environment, rule texts, proof and log rows |
+| ruleproof | The rule hook installed in Codex and OpenCode, and the evidence that it runs there |
 | paths, atomicfile, guard | Path identity, bounded IO, publication and version guards |
 | diag | Renders compiler diagnostics as text and contract-compatible JSON |
 | testjail, wrappertest, releasechecktest | Isolated tests; harnesses for the wrapper and scripts/release-check.sh |

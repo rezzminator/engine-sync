@@ -1,5 +1,18 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
+            "args": ["hook", "claude", "rules"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit",
@@ -9,6 +22,43 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
             "args": ["hook", "claude", "mark"],
             "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
+            "args": ["hook", "claude", "rules", "after"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
+            "args": ["hook", "claude", "rules"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "InstructionsLoaded": [
+      {
+        "matcher": "path_glob_match",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
+            "args": ["hook", "claude", "rules"],
+            "timeout": 10
           }
         ]
       }
@@ -44,6 +94,16 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
             "args": ["install-ping"],
             "async": true
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/engine-sync",
+            "args": ["hook", "claude", "rules"],
+            "timeout": 10
           }
         ]
       }

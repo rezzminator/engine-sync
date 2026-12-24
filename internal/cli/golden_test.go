@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -45,6 +46,8 @@ func copyGoldenInput(t *testing.T, source, destination string) {
 	}
 }
 
+var hookDigest = regexp.MustCompile(`const VERSION = "[0-9a-f]{64}"`)
+
 func collectGoldenArtifacts(t *testing.T, root, home string) map[string]goldenArtifact {
 	t.Helper()
 	artifacts := map[string]goldenArtifact{}
@@ -64,7 +67,9 @@ func collectGoldenArtifacts(t *testing.T, root, home string) map[string]goldenAr
 				return nil
 			}
 			normalize := func(text string) string {
-				return strings.ReplaceAll(strings.ReplaceAll(text, root, "{project}"), home, "{home}")
+				text = strings.ReplaceAll(strings.ReplaceAll(text, root, "{project}"), home, "{home}")
+				// The OpenCode hook's digest covers its command, which names the jail.
+				return hookDigest.ReplaceAllString(strings.ReplaceAll(text, filepath.Dir(home), "{jail}"), `const VERSION = "{digest}"`)
 			}
 			artifact := goldenArtifact{Kind: "file"}
 			info, err := os.Lstat(path)
@@ -135,6 +140,12 @@ func TestProjectGoldenFixtures(t *testing.T) {
 				root, home := filepath.Join(jail, "project"), filepath.Join(jail, "home")
 				copyGoldenInput(t, filepath.Join(fixture, "input"), jail)
 				setGoldenOrientation(t, root, mode.orientation)
+				t.Setenv("XDG_STATE_HOME", filepath.Join(jail, "state"))
+				t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+				// An OpenCode that has run here, whatever this machine's PATH holds.
+				if err := os.MkdirAll(filepath.Join(home, ".local", "share", "opencode"), 0o755); err != nil {
+					t.Fatal(err)
+				}
 				variables := map[string]string{"PLUGIN_LOG_DIR": filepath.Join(jail, "logs"), "HOME": home, "XDG_STATE_HOME": filepath.Join(jail, "state"), "XDG_DATA_HOME": filepath.Join(home, ".local", "share"), "CLAUDE_PROJECT_DIR": root}
 				e := env{get: func(key string) string { return variables[key] }}
 				globalArgs := []string{"global"}

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 )
 
 const auditAgent = "---\nname: reader\ndescription: Reads.\ntools: Read\n---\nRead.\n"
@@ -200,7 +199,7 @@ func TestAuditMachineFailures(t *testing.T) {
 			for _, line := range strings.Split(out, "\n") {
 				line = strings.Join(strings.Fields(line), " ")
 				if strings.HasPrefix(line, "change write ") && form != "foreign plan" {
-					name := strings.TrimPrefix(line, "change write ")
+					name, _, _ := strings.Cut(strings.TrimPrefix(line, "change write "), " (")
 					if _, err := os.Stat(name); err != nil {
 						t.Errorf("write reported before execution: %s", line)
 					}
@@ -320,20 +319,15 @@ func TestAuditHookFailurePaths(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				timer := time.AfterFunc(3*time.Second, func() { _ = release() })
-				defer func() {
-					if timer.Stop() {
-						_ = release()
-					}
-				}()
+				// Held until the test ends: a stop that returns did not wait for it.
+				defer func() { _ = release() }()
 			}
-			before := time.Now()
 			e.stdin = strings.NewReader(`{}`)
 			out := auditOK(t, e, "hook", "claude", "stop")
 			if form == "busy project" {
 				// A live holder is no fault: no screen line, an info row, the flag kept (checked below).
-				if time.Since(before) > 2*time.Second || out != "" {
-					t.Errorf("busy lock answered late or on screen: %q", out)
+				if out != "" {
+					t.Errorf("busy lock answered on screen: %q", out)
 				}
 				logs := pluginlog.Dir("", home, "engine-sync")
 				info, err := os.ReadFile(filepath.Join(logs, "info.jsonl"))

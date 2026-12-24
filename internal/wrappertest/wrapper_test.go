@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/rezzminator/engine-sync/internal/testjail"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -23,7 +25,19 @@ const version = "0.1.0"
 
 const fakeBinary = "#!/bin/sh\nprintf 'ran %s args=%s\\n' \"$FAKE_NAME\" \"$*\"\n"
 
+// liftedLimits are the wrapper's own time limits and what a rig's copy puts in their place, so no slow machine
+// outruns one: no child deadline, no download time limit, a day of download backoff.
+var liftedLimits = []struct {
+	shipped, lifted string
+	count           int
+}{
+	{"(sleep 15; kill -TERM", "(exit 0; kill -TERM", 2},
+	{"--connect-timeout 3 --max-time 15", "--connect-timeout 0 --max-time 0", 1},
+	{"$((now+60))", "$((now+86400))", 1},
+}
+
 type rig struct {
+	shipped string // the wrapper as released, its limits in place
 	wrapper string
 	home    string
 	env     []string
@@ -38,7 +52,14 @@ func newRig(t *testing.T, sums string) rig {
 		t.Fatalf("read the wrapper: %v", err)
 	}
 	wrapper := filepath.Join(plugin, "libexec", "engine-sync")
-	writeFile(t, wrapper, string(src), 0o755)
+	lifted := string(src)
+	for _, limit := range liftedLimits {
+		if got := strings.Count(lifted, limit.shipped); got != limit.count {
+			t.Fatalf("the wrapper holds %q %d times, want %d", limit.shipped, got, limit.count)
+		}
+		lifted = strings.ReplaceAll(lifted, limit.shipped, limit.lifted)
+	}
+	writeFile(t, wrapper, lifted, 0o755)
 	doctor, err := os.ReadFile(filepath.Join("..", "..", "plugins", "engine-sync", "libexec", "doctor"))
 	if err != nil {
 		t.Fatalf("read the doctor: %v", err)
@@ -48,7 +69,7 @@ func newRig(t *testing.T, sums string) rig {
 	writeFile(t, filepath.Join(plugin, ".claude-plugin", "plugin.json"),
 		`{"name": "engine-sync", "version": "`+version+`"}`+"\n", 0o644)
 	home := filepath.Join(base, "es-home")
-	return rig{wrapper: wrapper, home: home, env: []string{
+	return rig{shipped: string(src), wrapper: wrapper, home: home, env: []string{
 		"PATH=/usr/bin:/bin", "HOME=" + filepath.Join(base, "home"), "ENGINE_SYNC_HOME=" + home,
 		"ENGINE_SYNC_RELEASE_BASE=http://127.0.0.1:1/unreachable",
 	}}
@@ -326,12 +347,18 @@ func TestAuditDownloadLockRecovery(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if form == "live owner" {
+				// Dated ahead, so it never grows stale under a slow run.
+				ahead := time.Now().Add(24 * time.Hour)
+				if err := os.Chtimes(lock, ahead, ahead); err != nil {
+					t.Fatal(err)
+				}
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(fakeBinary)) }))
 			defer server.Close()
-			before := time.Now()
 			out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_RELEASE_BASE=" + server.URL, "FAKE_NAME=recovered"}, "hook", "claude", "mark")
-			if rc != 0 || time.Since(before) > 3*time.Second {
-				t.Fatalf("unbounded hook rc=%d %s", rc, errout)
+			if rc != 0 {
+				t.Fatalf("hook failed rc=%d %s", rc, errout)
 			}
 			if form == "live owner" {
 				if !strings.Contains(errout, "lock busy") || out != "" {
@@ -386,22 +413,36 @@ func TestAuditKilledDownloadRecoversThroughHook(t *testing.T) {
 	cmd := exec.Command(r.wrapper, "hook", "claude", "mark")
 	cmd.Env = append(r.env, "ENGINE_SYNC_RELEASE_BASE="+server.URL)
 	cmd.Stdin = strings.NewReader(`{}`)
+	// Every process the wrapper starts inherits alive's write end, so reading it to its end waits for them all.
+	gone, alive, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gone.Close()
+	cmd.ExtraFiles = []*os.File{alive}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	if err := alive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
 	select {
 	case <-started:
-	case <-time.After(4 * time.Second):
+	case err := <-exited:
 		close(release)
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		t.Fatal("download did not start")
+		t.Fatalf("the wrapper exited before its download started: %v", err)
 	}
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	_ = cmd.Wait()
+	<-exited
 	close(release)
+	// The orphaned download writes into the rig's home: it is gone before the next run and the cleanup.
+	if _, err := io.Copy(io.Discard, gone); err != nil {
+		t.Fatal(err)
+	}
 	out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_RELEASE_BASE=" + server.URL, "FAKE_NAME=recovered"}, "hook", "claude", "mark")
 	if rc != 0 || !strings.Contains(out, "ran recovered") {
 		t.Fatalf("killed download not recovered: %s %s rc=%d", out, errout, rc)
@@ -428,14 +469,36 @@ func TestAuditHookCrashingAndEmptyChildren(t *testing.T) {
 	}
 }
 
-func TestAuditHookHangingChildDeadline(t *testing.T) {
+// A child that ends at once races the watchdog's start: a stop signal lost
+// there held the hook the watchdog's whole 15 seconds, one run in twenty on a
+// busy host.
+func TestAHookEndsWithItsChild(t *testing.T) {
 	r := newRig(t, "")
 	binary := filepath.Join(r.home, "child")
-	writeFile(t, binary, "#!/bin/sh\nexec sleep 20\n", 0755)
-	before := time.Now()
+	writeFile(t, binary, "#!/bin/sh\nexit 0\n", 0755)
+	var runs sync.WaitGroup
+	for range 60 {
+		runs.Go(func() {
+			before := time.Now()
+			_, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_BIN=" + binary}, "hook", "claude", "stop")
+			if took := time.Since(before); rc != 0 || took > 14*time.Second {
+				t.Errorf("a finished child's hook: rc=%d after %s: %s", rc, took, errout)
+			}
+		})
+	}
+	runs.Wait()
+}
+
+func TestAuditHookHangingChildDeadline(t *testing.T) {
+	r := newRig(t, "")
+	writeFile(t, r.wrapper, r.shipped, 0o755)
+	binary := filepath.Join(r.home, "child")
+	// The child outlives the run: only the wrapper's child deadline ends it.
+	writeFile(t, binary, "#!/bin/sh\nexec sleep 86400\n", 0755)
 	out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_BIN=" + binary}, "hook", "claude", "stop")
-	if rc != 0 || time.Since(before) > 18*time.Second || !strings.Contains(out, "systemMessage") {
-		t.Fatalf("unbounded child: %s %s rc=%d elapsed=%s", out, errout, rc, time.Since(before))
+	want := `{"systemMessage":"engine-sync WARNING: hook child exited 143 (` + binary + `); mirrors were not checked"}` + "\n"
+	if rc != 0 || out != want {
+		t.Fatalf("hung child: rc=%d stdout %q, want %q; stderr %q", rc, out, want, errout)
 	}
 }
 
@@ -475,5 +538,104 @@ func TestTheDoctorRunsPluginHealthReadOnly(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(r.home, "versions")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the doctor created the cache: %v", err)
+	}
+}
+
+// A mark of a file no mirror compiles from and a stop with no edit waiting
+// answer before the binary runs; every other one still reaches it.
+func TestAnIdleHookEndsBeforeTheBinary(t *testing.T) {
+	const ran = "{\"systemMessage\":\"the binary ran\"}"
+	base := testjail.Scratch(t)
+	project, other := filepath.Join(base, "project"), filepath.Join(base, "other")
+	for _, dir := range []string{project, other} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(base, "linked")
+	if err := os.Symlink(project, linked); err != nil {
+		t.Fatal(err)
+	}
+	edit := func(path string) string { return `{"tool_input":{"file_path":"` + path + `","content":"x"}}` }
+	for _, tc := range []struct {
+		name, hook, payload string
+		state               map[string]string // files under the engine-sync state directory
+		env                 []string
+		want                string
+	}{
+		{name: "a plain file", hook: "mark", payload: edit("/p/main.go")},
+		{name: "a quoted key inside the content", hook: "mark", payload: `{"tool_input":{"file_path":"/p/a.go","content":"\"file_path\":\"/p/CLAUDE.md\""}}`},
+		{name: "an agent file", hook: "mark", payload: edit("/p/.claude/agents/a.md"), want: ran},
+		{name: "an orientation file", hook: "mark", payload: edit("/p/CLAUDE.md"), want: ran},
+		{name: "an MCP file", hook: "mark", payload: edit("/p/.mcp.json"), want: ran},
+		{name: "an escaped path", hook: "mark", payload: edit(`/p/\u002eclaude/a.md`), want: ran},
+		{name: "no path", hook: "mark", payload: `{}`, want: ran},
+		{name: "two paths", hook: "mark", payload: `{"a":{"file_path":"/p/a.go"},"tool_input":{"file_path":"/p/CLAUDE.md"}}`, want: ran},
+		{name: "a plain file with a refresh waiting", hook: "mark", payload: edit("/p/main.go"), state: map[string]string{"deferred/1": "x"}, want: ran},
+		{name: "no edit", hook: "stop", payload: `{}`},
+		{name: "another project's edit", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": other + "\n"}},
+		{name: "this project's edit", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": other + "\n", "dirty/project-1": project + "\n"}, want: ran},
+		{name: "this project's edit, started through a link", hook: "stop", payload: `{}`, env: []string{"CLAUDE_PROJECT_DIR=" + linked}, state: map[string]string{"dirty/project-1": project + "\n"}, want: ran},
+		{name: "an empty flag", hook: "stop", payload: `{}`, state: map[string]string{"dirty/other-1": ""}, want: ran},
+		{name: "a refresh waiting", hook: "stop", payload: `{}`, state: map[string]string{"deferred/1": "x"}, want: ran},
+		{name: "no project named", hook: "stop", payload: `{}`, env: []string{"CLAUDE_PROJECT_DIR="}, want: ran},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, "")
+			state := filepath.Join(r.home, "state")
+			for name, content := range tc.state {
+				writeFile(t, filepath.Join(state, name), content, 0o600)
+			}
+			binary := filepath.Join(r.home, "child")
+			writeFile(t, binary, "#!/bin/sh\n[ \"$3\" = start ] && exit 0\n"+
+				"[ \"$3\" = mark ] && [ -z \"$(cat)\" ] && exit 0\nprintf '%s' '"+ran+"'\n", 0o755)
+			env := append([]string{"ENGINE_SYNC_BIN=" + binary, "ENGINE_SYNC_STATE=" + state, "CLAUDE_PROJECT_DIR=" + project}, tc.env...)
+			out, stderr, code := r.run(t, tc.payload, env, "hook", "claude", tc.hook)
+			if out != tc.want || code != 0 {
+				t.Fatalf("%s = %d %q %q, want stdout %q", tc.hook, code, out, stderr, tc.want)
+			}
+		})
+	}
+}
+
+// The rules hook runs at every tool call: the wrapper starts a binary it
+// already verified, only while something waits for an "after" run, and exits 0
+// whatever the binary did.
+func TestTheRulesHookFastPath(t *testing.T) {
+	const blocking = "#!/bin/sh\nprintf 'got %s args=%s' \"$(cat)\" \"$*\"\nexit 2\n"
+	for _, tc := range []struct {
+		name                     string
+		verified, waits, overrid bool
+		args                     []string
+		want, wantErr            string
+	}{
+		{name: "verified", verified: true, want: "got in args=hook claude rules"},
+		{name: "not verified yet", wantErr: "engine-sync: path-scoped rules not delivered: no verified binary of version " + version + " yet\n"},
+		{name: "override", overrid: true, want: "got in args=hook claude rules"},
+		{name: "after, nothing waits", verified: true, args: []string{"after"}},
+		{name: "after, something waits", verified: true, waits: true, args: []string{"after"}, want: "got in args=hook claude rules after"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, "")
+			cached := filepath.Join(r.home, "versions", version)
+			writeFile(t, filepath.Join(cached, "engine-sync"), blocking, 0o755)
+			if tc.verified {
+				writeFile(t, filepath.Join(cached, ".verified-sha256"), "x\n", 0o644)
+			}
+			state := filepath.Join(r.home, "state")
+			extra := []string{"XDG_STATE_HOME=" + state}
+			if tc.waits {
+				writeFile(t, filepath.Join(state, "engine-sync", "rules", "waiting", "call"), "", 0o600)
+			}
+			if tc.overrid {
+				binary := filepath.Join(r.home, "override")
+				writeFile(t, binary, blocking, 0o755)
+				extra = append(extra, "ENGINE_SYNC_BIN="+binary)
+			}
+			out, errOut, code := r.run(t, "in", extra, append([]string{"hook", "claude", "rules"}, tc.args...)...)
+			if out != tc.want || errOut != tc.wantErr || code != 0 {
+				t.Fatalf("stdout %q stderr %q exit %d; want %q %q 0", out, errOut, code, tc.want, tc.wantErr)
+			}
+		})
 	}
 }

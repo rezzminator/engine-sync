@@ -154,6 +154,7 @@ func installManaged(t *testing.T, policy string) (home, repo string) {
 	putProjectFile(t, repo, "CLAUDE.md", "Clone\n")
 	putProjectFile(t, repo, "agents/astra.md", "---\nname: astra\ndescription: Astra.\ntools: Read\n---\nAstra.\n")
 	putProjectFile(t, home, ".claude/commands/hello.md", "---\ndescription: Hello.\n---\nHello\n")
+	putProjectFile(t, home, ".claude/skills/ult/SKILL.md", "---\nname: ult\ndescription: Ult.\n---\nBody.\n")
 	putProjectFile(t, home, ".claude/engine-sync.json", policy)
 	auditOK(t, e, "global", "--source-repo", repo)
 	return home, repo
@@ -207,7 +208,7 @@ func TestGlobalWritesTheManagedByLine(t *testing.T) {
 	}
 
 	plain, _ := installManaged(t, `{"version":1,"machine":{"sourceGeneratedAgentsDir":"generated/agents"}}`)
-	for _, rel := range []string{".codex/agents/astra.toml", ".config/opencode/agents/astra.md", ".codex/prompts/hello.md", ".config/opencode/command/hello.md"} {
+	for _, rel := range []string{".codex/agents/astra.toml", ".config/opencode/agents/astra.md", ".codex/prompts/hello.md", ".config/opencode/command/hello.md", ".config/opencode/command/ult.md"} {
 		marked := fileLines(t, filepath.Join(home, filepath.FromSlash(rel)))
 		unmarked := fileLines(t, filepath.Join(plain, filepath.FromSlash(rel)))
 		var without []string
@@ -222,6 +223,10 @@ func TestGlobalWritesTheManagedByLine(t *testing.T) {
 		if len(without) != len(marked)-1 {
 			t.Errorf("%s: want exactly one managed-by line", rel)
 		}
+	}
+	auditOK(t, e, "global", "--source-repo", repo, "--uninstall")
+	if _, err := os.Lstat(filepath.Join(home, ".config", "opencode", "command", "ult.md")); !os.IsNotExist(err) {
+		t.Errorf("uninstall left the skill twin: %v", err)
 	}
 }
 

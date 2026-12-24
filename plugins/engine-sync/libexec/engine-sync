@@ -2,22 +2,53 @@
 # Resolve this plugin's verified release, or an explicit development override.
 # Hook children preserve stdin and always return zero. Failed downloads back
 # off for 60 seconds; lock contention never waits in a hook. The doctor's
-# plugin-health mode writes, links and downloads nothing.
+# plugin-health mode writes, links and downloads nothing. A mark or stop with
+# nothing to do ends in idle_hook, before the binary is looked for.
+if [ "${1-}" = hook ] && [ "${2-}" = claude ] && [ "${3-}" = rules ]; then
+  # The path-scoped rules hook runs at every tool call: shell builtins, then
+  # the binary itself. It verifies and downloads nothing (the SessionStart hook
+  # does) and exits 0 whatever happened, since exit 2 would block the call.
+  if [ "${4-}" = after ]; then
+    state=${ENGINE_SYNC_STATE-}
+    case $state in /*) ;; *) state=${XDG_STATE_HOME-};case $state in /*) ;; *) state=${HOME-}/.local/state;;esac;state=$state/engine-sync;;esac
+    waits=
+    for entry in "$state"/rules/waiting/*; do [ -e "$entry" ] && waits=1;break;done
+    [ -n "$waits" ] || exit 0
+  fi
+  binary=${ENGINE_SYNC_BIN-}
+  if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
+    home=${ENGINE_SYNC_HOME-}
+    case $home in /*) ;; *) home=${XDG_DATA_HOME-};case $home in /*) ;; *) home=${HOME-}/.local/share;;esac;home=$home/engine-sync;;esac
+    version=
+    while IFS= read -r line; do
+      case $line in *'"version"'*) version=${line#*'"version"'};version=${version#*\"};version=${version%%\"*};break;;esac
+    done 2>/dev/null <"${0%/*}/../.claude-plugin/plugin.json"
+    case $version in ''|*[!0-9A-Za-z.+-]*) version=unknown;;esac
+    binary=$home/versions/$version/engine-sync
+    if [ ! -x "$binary" ] || [ ! -f "$home/versions/$version/.verified-sha256" ]; then
+      printf 'engine-sync: path-scoped rules not delivered: no verified binary of version %s yet\n' "$version" >&2
+      exit 0
+    fi
+  fi
+  "$binary" "$@"
+  exit 0
+fi
 mode=run
 [ "${1-}" = hook ] && mode=hook
 [ "${1-}" = plugin-health ] && mode=health
 stop=
 [ "${1-}" = hook ] && [ "${2-}" = claude ] && [ "${3-}" = stop ] && stop=1
-held= linkheld= tmp= capture= child= watchdog=
+held= linkheld= tmp= capture= payload_file= child= watchdog=
 cleanup() {
   [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null
   [ -n "$tmp" ] && rm -f "$tmp"
   [ -n "$capture" ] && rm -f "$capture"
+  [ -n "$payload_file" ] && rm -f "$payload_file"
   if [ -n "$held" ] && [ "$(cat "$lock/owner" 2>/dev/null)" = "$$" ]; then
     rm -f "$lock/owner"; rmdir "$lock" 2>/dev/null
   fi
   if [ -n "$linkheld" ]; then rmdir "$linklock" 2>/dev/null; fi
-  held= linkheld= tmp= capture=
+  held= linkheld= tmp= capture= payload_file=
 }
 on_signal() {
   if [ -n "$child" ]; then kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; fi
@@ -75,6 +106,13 @@ valid_stop_json() {
   END{ws();if(p>length(s))exit 0;if(substr(s,p,1)!="{"||!value())exit 1;ws();if(p<=length(s))exit 1}
   ' "$1"
 }
+# KILL, not TERM: a child that ends at once signals the watchdog before its
+# subshell has dropped the traps above, a TERM is lost there, and the wait
+# lasts the whole 15 seconds.
+stop_watchdog() {
+  { kill -KILL "$watchdog"; wait "$watchdog"; } 2>/dev/null
+  watchdog=
+}
 run_binary() {
   binary=$1; shift
   [ -s "$binary" ] || fail "empty binary at $binary"
@@ -89,13 +127,13 @@ run_binary() {
       "$binary" hook claude start </dev/null >&2 &
       child=$!; (sleep 15; kill -TERM "$child" 2>/dev/null; sleep 1; kill -KILL "$child" 2>/dev/null) >/dev/null 2>&1 & watchdog=$!
       wait "$child"; recovery_rc=$?; child=
-      kill "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null; watchdog=
+      stop_watchdog
       [ "$recovery_rc" -eq 0 ] && rm -f "$pending"
     fi
     "$binary" "$@" >"$capture" <&3 &
     child=$!; (sleep 15; kill -TERM "$child" 2>/dev/null; sleep 1; kill -KILL "$child" 2>/dev/null) >/dev/null 2>&1 & watchdog=$!
     wait "$child"; rc=$?; child=
-    kill "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null; watchdog=
+    stop_watchdog
     if [ "$rc" -eq 0 ]; then
       if [ -n "$stop" ] && ! valid_stop_json "$capture";then
         printf 'engine-sync: hook child returned invalid Stop JSON (%s)\n' "$binary" >&2
@@ -111,6 +149,51 @@ run_binary() {
   child=$!; wait "$child"; rc=$?; child=
   exit "$rc"
 }
+# idle_hook answers whether this mark or stop has nothing to do: most edits
+# touch no mirror source and most turns edit none, and the look costs one
+# `cat` where the binary's costs its checksum and start. It reads a mark's
+# payload into the variable payload. Any doubt answers no: a refresh waiting
+# in deferred/, no binary at hand (its warning is due), a payload or a flag it
+# cannot read plainly.
+idle_hook() {
+  idle_state=${ENGINE_SYNC_STATE:-${XDG_STATE_HOME:-${HOME-}/.local/state}/engine-sync}
+  equipped=${ENGINE_SYNC_BIN:-${ENGINE_SYNC_HOME:-${XDG_DATA_HOME:-${HOME-}/.local/share}/engine-sync}/bin/engine-sync}
+  case ${HOME-} in /*) ;; *) return 1;;esac
+  case $idle_state in /*) ;; *) return 1;;esac
+  case $equipped in /*) ;; *) return 1;;esac
+  [ -s "$equipped" ] && [ -x "$equipped" ] || return 1
+  for waiting in "$idle_state/deferred"/*;do
+    if [ -e "$waiting" ] || [ -L "$waiting" ];then return 1;fi
+  done
+  if [ "$1" = mark ];then
+    case $payload in *'"file_path":"'*) ;; *) return 1;;esac
+    edited=${payload#*'"file_path":"'}
+    case $edited in *'"file_path":"'*) return 1;;esac
+    edited=${edited%%\"*}
+    # A superset of the binary's own test for a mirror source (IsClaudeSource).
+    case $edited in ''|*\\*|*.claude*|*CLAUDE.md*|*.mcp.json*) return 1;;esac
+    return 0
+  fi
+  [ -n "${CLAUDE_PROJECT_DIR-}" ] && [ -d "${PWD-}" ] || return 1
+  idle_root=$(cd "$CLAUDE_PROJECT_DIR" 2>/dev/null && pwd -P) || return 1
+  # Each flag file holds the project root it marks.
+  for flag in "$idle_state/dirty"/*;do
+    if [ ! -e "$flag" ] && [ ! -L "$flag" ];then continue;fi
+    { [ -f "$flag" ] && IFS= read -r marked <"$flag"; } 2>/dev/null || return 1
+    if [ "$marked" = "$idle_root" ] || [ "$marked" -ef "$idle_root" ];then return 1;fi
+  done
+  return 0
+}
+if [ "$mode" = hook ] && [ "${2-}" = claude ];then
+  if [ "${3-}" = mark ];then
+    payload=$(cat)
+    idle_hook mark && exit 0
+    payload_file=$(mktemp "${TMPDIR:-/tmp}/engine-sync-payload.XXXXXX") && printf '%s' "$payload" >"$payload_file" && exec <"$payload_file" || fail "cannot hold the hook payload"
+  elif [ -n "$stop" ] && idle_hook stop;then
+    cat >/dev/null
+    exit 0
+  fi
+fi
 if [ -n "${ENGINE_SYNC_BIN-}" ]; then
   if [ -f "$ENGINE_SYNC_BIN" ] && [ -x "$ENGINE_SYNC_BIN" ]; then run_binary "$ENGINE_SYNC_BIN" "$@"; fi
   printf 'engine-sync: unusable ENGINE_SYNC_BIN %s; trying the verified release\n' "$ENGINE_SYNC_BIN" >&2

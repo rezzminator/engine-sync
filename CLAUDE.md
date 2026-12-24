@@ -6,7 +6,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 
 - binary: the Go program behind every command in `docs/interface.md` § Commands · `cmd/engine-sync/` · contract `docs/interface.md`
 - configuration: validated project `.claude/engine-sync.json` and global `~/.claude/engine-sync.json`, with provenance and schema · `internal/config/`
-- orientation: the configuration key naming the project file Codex and OpenCode read first — `compiled`, the default: `AGENTS.md` compiled from `CLAUDE.md`, its `.claude/rules` and `codex.rootAdapter`; `native`, opt-in: `CLAUDE.md`, reached by Codex through `project_doc_fallback_filenames`, no `AGENTS.md` written, no rules or adapter carried · `internal/config/orientation.go` · contract `docs/interface.md`
+- orientation: the configuration key naming the project file Codex and OpenCode read first — `compiled`, the default: `AGENTS.md` compiled from `CLAUDE.md`, its `.claude/rules` and `codex.rootAdapter`; `native`, opt-in: `CLAUDE.md`, reached by Codex through `project_doc_fallback_filenames`, no `AGENTS.md` written, no always-on rule or adapter carried · `internal/config/orientation.go` · contract `docs/interface.md`
 - source model: one Claude parser and discovery, shared across targets · `internal/source/`
 - declaration: a machine agent source carrying `from:` · `internal/source/declarations.go` · contract `docs/interface.md` § Declarations
 - shared file: an `.md` below a subdirectory of the source agents directory, layered into a declaration through `extends` · `internal/source/declarations.go` · contract `docs/interface.md` § Declarations
@@ -15,13 +15,16 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - Codex compiler: `.codex/**`, the project skills link `{project}/.agents/skills`, `AGENTS.md` under `compiled` orientation, the role TOMLs and the global commands · `internal/target/codex/`
 - OpenCode compiler: `.opencode/**` · `internal/target/opencode/`
 - machine scope: the machine-level Codex roles, Claude agent links and both targets' commands, with their retirements and `doctor --machine` rows, where an owned undeclared file marked by `machine.managedBy` fails `ORPHAN` · `internal/machine/`
+- rule delivery: answers a tool-call hook with the full text of every path-scoped rule matching a named file, once per agent context · `internal/ruledelivery/`
+- rule hook: the program behind `hook {engine} rules`, wiring one run's environment, rule texts, proof and log to rule delivery · `internal/rulehook/`
+- rule proof: installs the rule hook into Codex and OpenCode, and proves it is installed, allowed and has run before `AGENTS.md` drops its pointers · `internal/ruleproof/`
 - version guard: the per-root writer record and lock; an older binary refuses a root a newer one wrote (`NEWER-WRITER`) · `internal/guard/`, records under `{engine-sync state}/writers/`
 - `{engine-sync home}`: `$ENGINE_SYNC_HOME`, else `$XDG_DATA_HOME/engine-sync`, else `~/.local/share/engine-sync`; holds `versions/{version}/engine-sync` and the stable link `bin/engine-sync` · `internal/paths/paths.go`
 - `{engine-sync state}`: `$ENGINE_SYNC_STATE`, else `$XDG_STATE_HOME/engine-sync`, else `~/.local/state/engine-sync`; writer records, locks, dirty flags, link and write receipts
 - `targets`: the Codex homes and Claude config dirs `global` writes, plus the source clone and capabilities · the `targets` object of `~/.claude/engine-sync.json`
 - plugin: what installs into Claude Code · `plugins/engine-sync/`
 - manifest: the plugin's version · `plugins/engine-sync/.claude-plugin/plugin.json`
-- hooks: `mark` after a Write or Edit, `stop`, and `start` (async) · `plugins/engine-sync/hooks/hooks.json`
+- hooks: `mark` after a Write or Edit; the rule hook before and after each file or shell tool call, when Claude Code itself loads a path-scoped rule, and at session start; `stop`; `start` and `install-ping` at session start (async) · `plugins/engine-sync/hooks/hooks.json`
 - wrapper: the POSIX sh entry every hook runs; resolves `$ENGINE_SYNC_BIN` (never linked), then the cache, then a checksum-verified download pinned in `plugins/engine-sync/libexec/SHA256SUMS` · `plugins/engine-sync/libexec/engine-sync`
 - `testjail`: every test package's `TestMain` points `HOME`, `TMPDIR` and the XDG roots into temp dirs and clears every engine-sync and Claude env var; `RanUnprivileged` re-runs, under root, a test whose fixture is a permission bit as uid 65534 · `internal/testjail/testjail.go`
 - wrapper tests: the wrapper against a fake binary and a local release server · `internal/wrappertest/`

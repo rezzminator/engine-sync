@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
-	"time"
 )
 
 func TestMarkdownDiscoverySortsAndExcludesSubtrees(t *testing.T) {
@@ -89,12 +88,8 @@ func TestReviewNonregularSource(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { p := &Project{}; _, e := p.Read(pipe); done <- e }()
-	select {
-	case e := <-done:
-		if e == nil {
-			t.Error("special source accepted")
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Error("special source blocks read")
+	// A read that opens the pipe never returns: the run hangs here.
+	if e := <-done; e == nil {
+		t.Error("special source accepted")
 	}
 }

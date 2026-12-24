@@ -5,7 +5,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR', '/tmp')) as tmp:
  manifest=root/'plugins/engine-sync/.claude-plugin';manifest.mkdir(parents=True);(manifest/'plugin.json').write_text(json.dumps({'version':'0.1.0'}))
  tools=root/'bin';tools.mkdir();go=tools/'go';go.write_text("""#!/bin/sh
 case "$1:$2" in
- env:GOVERSION) echo go1.27.1;;
+ env:GOVERSION) echo go1.27.5;;
  env:GOHOSTOS) echo darwin;;
  env:GOHOSTARCH) echo arm64;;
  version:-m) echo 'build -ldflags=-X github.com/rezzminator/engine-sync/internal/cli.Version=0.1.0';;

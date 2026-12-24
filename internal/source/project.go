@@ -70,10 +70,13 @@ type Project struct {
 	Agents                       []Agent
 	Commands                     []Command
 	Skills                       []Skill
-	MCP                          []MCPServer
-	Children                     []Project
-	Unresolved                   []Unresolved
-	Projects                     []string
+	// SkillRoots are the skills folders of the served Claude config dirs, set
+	// by LoadMachineCommands.
+	SkillRoots []string
+	MCP        []MCPServer
+	Children   []Project
+	Unresolved []Unresolved
+	Projects   []string
 	// Rules holds each project's own .claude/rules, keyed by its Projects
 	// entry; a project with none has no key.
 	Rules map[string][]Rule
@@ -183,6 +186,7 @@ func LoadProject(root, home string, cfg config.Config) Project {
 			continue
 		}
 		p.Skills = append(p.Skills, Skill{Name: e.Rel, Path: e.Path})
+		_, _ = p.Read(filepath.Join(e.Path, "SKILL.md")) // snapshot before the project freezes
 	}
 	p.frozen = true
 	return p

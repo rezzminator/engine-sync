@@ -128,7 +128,7 @@ func LoadMachine(home, agentsDir, generatedDir string, options ...MachineOptions
 
 // LoadMachineCommands snapshots the machine commands and, from each policy's
 // machine.plugins resolved against configDirs (empty: the policy's Claude
-// config dir), every plugin command and skill.
+// config dir), every plugin command and skill, and each config dir's skills.
 func LoadMachineCommands(home, sourceHome string, uninstall bool, configDirs []string, policies ...config.Config) Project {
 	p := Project{Root: sourceHome, Home: home, SourceHome: sourceHome, Scope: MachineScope, MachineCommands: true, documents: map[string]document{}, directories: map[string]directory{}}
 	p.SourceCommandDir = filepath.Join(sourceHome, ".claude", "commands")
@@ -152,10 +152,29 @@ func LoadMachineCommands(home, sourceHome string, uninstall bool, configDirs []s
 				configDirs = []string{policies[0].ClaudeConfigDir}
 			}
 			p.loadPlugins(policies[0].Machine.Plugins, configDirs, false)
+			p.loadSkillRoots(configDirs)
 		}
 	}
 	p.frozen = true
 	return p
+}
+
+// loadSkillRoots snapshots each config dir's skills. What the listing has to
+// report is cached with it and replayed to the target that reads it.
+func (p *Project) loadSkillRoots(configDirs []string) {
+	silent := Reporter{Problem: func(string) {}, Warning: func(string) {}, Dangling: func(string, string, error) {}}
+	for _, dir := range configDirs {
+		if dir == "" {
+			continue
+		}
+		root := filepath.Join(dir, "skills")
+		p.SkillRoots = append(p.SkillRoots, root)
+		for _, e := range p.SkillsIn(root, silent) {
+			if e.SkillDir {
+				_, _ = p.Read(filepath.Join(e.Path, "SKILL.md"))
+			}
+		}
+	}
 }
 
 // GeneratedDirectory is where declarations render: the source repository's

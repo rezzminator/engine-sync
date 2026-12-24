@@ -13,7 +13,7 @@
 # from it would never match CI's.
 set -euo pipefail
 
-readonly TOOLCHAIN="go1.27.1"
+readonly TOOLCHAIN="go1.27.5"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/dist"
 write_sums=""
