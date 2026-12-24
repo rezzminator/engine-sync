@@ -189,6 +189,20 @@ func (Target) Render(p claudesource.Project, cfg config.Config) ([]artifact.Arti
 	)
 
 	compileOpenCodeSkills(root, add, problem, skip, dangling, model)
+	// A project twin overrides a global command of its name, so those hold
+	// their names here too.
+	commands := filepath.Join(root, ".opencode", "command")
+	taken := commandTwinNames(outputs, commands)
+	// Roster discovery above already reported this folder's problems.
+	for _, entry := range discoverOpenCodeMarkdown(p.SourceCommandDir, func(string, ...any) {}, func(string, error) {}, model) {
+		taken[paths.FoldName(openCodeFlatName(entry.Rel))] = true
+	}
+	global := filepath.Join(p.Home, ".config", openCodeName())
+	skillTwins{
+		Output: commands, Taken: taken, Problem: problem, SharedDir: filepath.Join(global, "command"),
+		OwnDirs: []string{filepath.Join(root, ".opencode", "commands"), filepath.Join(global, "command"), filepath.Join(global, "commands")},
+		Roster:  roster, Rewrites: cfg.Rewrites, Model: model, Add: add, Warn: warn, Dangling: dangling,
+	}.compile([]skillRoot{{Dir: filepath.Join(root, ".claude", "skills"), Label: ".claude/skills"}})
 	compileConfigWithSource(model, root, add, problem, warn, cfg.OpenCode)
 	compileOpenCodeMirrors(root, model, cfg, add, problem, warn)
 	diagnostics = append(diagnostics, agentsDrift(p, cfg)...)

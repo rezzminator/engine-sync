@@ -251,6 +251,8 @@ If the machine source agents directory physically resolves to any Claude agents 
 
 OpenCode receives every machine-global agent, original and generated, as a marker-owned `{home}/.config/opencode/agents/{name}.md` unless its `engines.opencode` is `false`; a file whose source goes is retired.
 
+The global command mirror also writes a twin, as in [Project skills](#project-skills), into `{home}/.config/opencode/command/` for each skill directly in a served Claude config dir's `skills/`, linked or real, outside `synced/` and dot folders. A twin of a config dir other than `{home}/.claude` also names the `SKILL.md` to read, since OpenCode does not load skills from there.
+
 `--plan` writes nothing. `--uninstall` retires managed roles, generated agents and commands, creating nothing. `--source-home` selects the home whose `.claude/commands` supplies global commands; default is `--home`. `--no-codex-home` supplies an explicit empty Codex roster.
 
 Global human output is `change|ok|skip|conflict {message}`. JSON:
@@ -325,6 +327,7 @@ Machine scope (Codex homes, machine rules, machine skills and command mirrors) i
 A project's skills reach Codex and OpenCode through one owned relative link `.agents/skills -> ../.claude/skills`. engine-sync writes no link per skill under `.codex/skills/` or `.opencode/skills/`, and retires the ones it owns. Skills compiled from commands stay at `.codex/skills/{name}/SKILL.md`.
 
 - A skill's `SKILL.md` header may carry `engines:` with `codex: false` or `opencode: false`, the same key agents use. With any skill switched off for Codex, `.agents/skills` is a real directory holding one link per carried skill.
+- OpenCode's slash menu lists commands, never skills, so each user-invocable skill at `.claude/skills/{dir}/SKILL.md` also compiles to `.opencode/command/{name}.md` (`{name}` is the frontmatter `name`, else `{dir}`): the skill's description, and a body that loads the skill with the request `$ARGUMENTS`, never a copy of it. No twin for `user-invocable: false`, `engines.opencode: false`, or a name a command or your own command file holds. A twin whose skill is gone, renamed or switched off is retired.
 - A skill switched off for OpenCode cannot be withheld, because OpenCode reads `.claude/skills` itself: `plan` and `doctor` print one warning naming it.
 - An existing `.agents/skills` that is a link resolving to the project's `.claude/skills`, or a real directory that `.claude/skills` itself links to, is in sync; anything else is a `CONFLICT`, untouched.
 - With no `.claude/skills`, an owned `.agents/skills` is retired and an `.agents/` engine-sync emptied is removed.

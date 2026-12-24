@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -437,6 +438,7 @@ func TestDisabledEnginesLeaveProjectMirrorsAlone(t *testing.T) {
 			}
 			putProjectFile(t, root, "CLAUDE.md", "# Sample, edited\n")
 			putProjectFile(t, root, ".claude/commands/bye.md", "---\ndescription: Say bye.\n---\nBye.\n")
+			putProjectFile(t, root, ".claude/skills/later/SKILL.md", "---\nname: later\ndescription: Later.\n---\nBody.\n")
 			before := map[string]map[string]string{"codex": mirrorFiles(t, root, "codex"), "opencode": mirrorFiles(t, root, "opencode")}
 			vars["ENGINE_SYNC_DISABLE"] = tc.value
 			skips := func(action string) string {
@@ -504,6 +506,11 @@ func TestDisabledEnginesLeaveProjectMirrorsAlone(t *testing.T) {
 				t.Fatalf("plan --json rc=%d %q (%v), want ok and skipped %q (stderr %s)", code, out, err, tc.disabled, errOut)
 			}
 			untouched("every project command")
+			if slices.Contains(tc.enabled, "opencode") {
+				if _, err := os.Stat(filepath.Join(root, ".opencode", "command", "later.md")); err != nil {
+					t.Fatalf("the enabled engine wrote no twin: %v", err)
+				}
+			}
 			for _, name := range tc.enabled {
 				if got := mirrorFiles(t, root, name); reflect.DeepEqual(got, before[name]) {
 					t.Fatalf("the enabled %s mirror was never rebuilt: %q", name, got)

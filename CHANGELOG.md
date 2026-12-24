@@ -4,6 +4,10 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ## Unreleased
 
+### Added
+
+- OpenCode shows your skills in its slash menu: each user-invocable Claude skill, of a served config dir or a project's `.claude/skills`, gets a thin command (`command/{name}.md`) that loads the skill. A skill with `user-invocable: false` or `engines: opencode: false` gets none, and a command holding the name wins.
+
 ### Changed
 
 - Built with Go 1.27.5, golang.org/x/text 0.45.0 and the current hujson; CI runs staticcheck 0.8.2 on Claude Code 2.1.355 with current GitHub Actions.

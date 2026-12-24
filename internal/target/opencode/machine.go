@@ -7,6 +7,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/diag"
 	"github.com/rezzminator/engine-sync/internal/reconcile"
 	"github.com/rezzminator/engine-sync/internal/source"
+	"maps"
 	"path/filepath"
 	"strings"
 )
@@ -56,6 +57,20 @@ func renderOpenCodeMachine(p source.Project, cfg config.Config) ([]artifact.Arti
 			compileOpenCodeCommand(entry, from, output, add, problem, dangling, &p, cfg.Machine.ManagedBy, cfg)
 		}
 	}
+	// A plugin that could not be read keeps its installed commands' names.
+	taken := commandTwinNames(outputs, output)
+	for _, failure := range p.PluginFailures {
+		kept, unread := reconcile.ExpandKept([]artifact.Artifact{failure.Kept(output)})
+		for _, message := range unread {
+			problem("%s", message)
+		}
+		maps.Copy(taken, commandTwinNames(kept, output))
+	}
+	skillTwins{
+		Output: output, ManagedBy: cfg.Machine.ManagedBy, Taken: taken, Problem: problem,
+		OwnDirs: []string{filepath.Join(filepath.Dir(output), "commands")},
+		Roster:  roster, Rewrites: cfg.Rewrites, Model: &p, Add: add, Warn: warn, Dangling: dangling,
+	}.compile(machineSkillRoots(p.Home, p.SkillRoots))
 	for _, failure := range p.PluginFailures {
 		kept := failure.Kept(output)
 		add(kept)
