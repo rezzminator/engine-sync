@@ -2,6 +2,12 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
+## [Unreleased]
+
+### Added
+
+- `engine-sync global` compiles the `rules/*.md` of each plugin in `machine.plugins` into the Codex and OpenCode global rules, after your own, under `<!-- rule: {plugin}/rules/{file}.md -->`; a rule your rules folder links compiles once. `doctor --machine` and the size budget count them.
+
 ## [0.13.0] — 2026-12-24
 
 ### Added

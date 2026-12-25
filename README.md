@@ -21,7 +21,7 @@ Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.
 | `codex` | `build`, `check`, `agents`; the existing Codex alias and role interface. |
 | `opencode` | `build`, `check`, `doctor`; the existing OpenCode alias. |
 | `config` | `show`, `validate`, `schema`; effective settings, validation and schema. |
-| `global` | Machine roles, OpenCode agents and commands; `--plan`, `--uninstall`, `--adopt`, `--capability NAME`, account flags. |
+| `global` | Machine roles, OpenCode agents and commands, always-on rules (yours and each `machine.plugins` entry's `rules/*.md`); `--plan`, `--uninstall`, `--adopt`, `--capability NAME`, account flags. |
 | `variants` | `pin [name]…`; rewrite only the `pins:` block of source declarations or shared files (a shared file named by its path relative to the agents directory). |
 | `hook` | `claude mark`, `stop`, `start`; `claude rules`, `codex rules`, `opencode rules` for path-scoped rules; hook protocol on stdin/stdout. |
 | `install-ping` | Send the anonymous install count, at most once per UTC day; always exits 0. See [Install count](#install-count). |

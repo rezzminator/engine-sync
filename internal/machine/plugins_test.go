@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rezzminator/engine-sync/internal/artifact"
 	"github.com/rezzminator/engine-sync/internal/config"
+	"github.com/rezzminator/engine-sync/internal/ruleproof"
 )
 
 // pluginHome is fixture's home with the Claude plugin flights enabled from a
@@ -221,5 +223,191 @@ func TestMachineDoctorCountsPluginTwins(t *testing.T) {
 	}
 	if got := rows(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("unreadable record\n got %#v\nwant %#v", got, want)
+	}
+}
+
+// pluginRulesHome is pluginHome with a Codex home and a second listed plugin,
+// beta, listed after flights; both ship rules.
+func pluginRulesHome(t *testing.T) (home, codexHome, root string) {
+	t.Helper()
+	home, _ = pluginHome(t)
+	claude, market := filepath.Join(home, ".claude"), filepath.Join(home, "market")
+	root, codexHome = filepath.Join(market, "plugins", "flights"), filepath.Join(home, ".codex")
+	t.Setenv("ENGINE_SYNC_HOME", filepath.Join(home, "es-home"))
+	t.Setenv("ENGINE_SYNC_STATE", filepath.Join(home, "es-state"))
+	for path, body := range map[string]string{
+		filepath.Join(claude, "engine-sync.json"):                   `{"version":1,"machine":{"sourceGeneratedAgentsDir":"generated/agents","plugins":["flights","beta"]}}`,
+		filepath.Join(claude, "settings.json"):                      `{"enabledPlugins":{"flights@team-market":true,"beta@team-market":true}}`,
+		filepath.Join(market, ".claude-plugin", "marketplace.json"): `{"name":"team-market","plugins":[{"name":"flights","source":"./plugins/flights"},{"name":"beta","source":"./plugins/beta"}]}`,
+		filepath.Join(root, "rules", "life-cycle.md"):               "---\ndescription: ignored\n---\nHand to flights:lander from ${CLAUDE_PLUGIN_ROOT}.\n",
+		filepath.Join(root, "rules", "scoped.md"):                   "---\npaths: [\"src/**\"]\n---\nScoped plugin body.\n",
+		filepath.Join(root, "rules", "notes.txt"):                   "not a rule\n",
+		filepath.Join(root, "rules", "deep", "nested.md"):           "not at the top\n",
+		filepath.Join(market, "plugins", "beta", "rules", "a.md"):   "Beta rule.\n",
+	} {
+		writeMachineFixture(t, path, body)
+	}
+	return home, codexHome, root
+}
+
+func TestGlobalRulesFromPlugins(t *testing.T) {
+	const user = "<!-- rule: ~/.claude/rules/r.md -->\nSpawn flights-lander, never flights:lander-x.\n"
+	life := func(root string) string {
+		return "<!-- rule: flights/rules/life-cycle.md -->\nHand to flights-lander from " + root + ".\n"
+	}
+	const scoped = "<!-- rule: flights/rules/scoped.md (path-scoped) -->\nBefore working on a file matching `src/**`, read ~/market/plugins/flights/rules/scoped.md and follow it.\n"
+	const beta = "<!-- rule: beta/rules/a.md -->\nBeta rule.\n"
+	all := func(root string) string { return strings.Join([]string{user, life(root), scoped, beta}, "\n") }
+	link := func(t *testing.T, target, path string) {
+		t.Helper()
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		arrange func(t *testing.T, home, root string)
+		want    func(root string) string // the compiled body; nil: the run fails and writes nothing
+		skip    string                   // a skip row's start, {root} replaced
+		fails   string                   // the run's error holds it, {root} replaced
+	}{
+		{name: "user rules, then each plugin in list order by file name", want: all},
+		{name: "a user link to a plugin rule compiles once", arrange: func(t *testing.T, home, root string) {
+			link(t, filepath.Join(root, "rules", "life-cycle.md"), filepath.Join(home, ".claude", "rules", "flights-life-cycle.md"))
+			link(t, filepath.Join(root, "rules", "scoped.md"), filepath.Join(home, ".claude", "rules", "flights-scoped.md"))
+		}, want: all},
+		{name: "a user copy of a plugin rule is its own rule", arrange: func(t *testing.T, home, _ string) {
+			writeMachineFixture(t, filepath.Join(home, ".claude", "rules", "s.md"), "Beta rule.\n")
+		}, want: func(root string) string {
+			return strings.Join([]string{user, "<!-- rule: ~/.claude/rules/s.md -->\nBeta rule.\n", life(root), scoped, beta}, "\n")
+		}},
+		{name: "a plugin with no rules folder adds nothing", arrange: func(t *testing.T, _, root string) {
+			remove(t, filepath.Join(root, "rules"))
+		}, want: func(string) string { return user + "\n" + beta }},
+		{name: "a rule that cannot be read is skipped and named", arrange: func(t *testing.T, home, root string) {
+			link(t, filepath.Join(home, "gone.md"), filepath.Join(root, "rules", "lost.md"))
+		}, want: all, skip: "RULE-UNREADABLE {root}/rules/lost.md: "},
+		{name: "a rules folder that cannot be listed", arrange: func(t *testing.T, _, root string) {
+			remove(t, filepath.Join(root, "rules"))
+			writeMachineFixture(t, filepath.Join(root, "rules"), "a file\n")
+		}, fails: "read rules {root}/rules: "},
+		{name: "a plugin whose records cannot be read", arrange: func(t *testing.T, home, _ string) {
+			writeMachineFixture(t, filepath.Join(home, ".claude", "settings.json"), "{broken")
+		}, fails: "global rules: plugin flights: could not read whether it is enabled: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, codexHome, root := pluginRulesHome(t)
+			if tc.arrange != nil {
+				tc.arrange(t, home, root)
+			}
+			report := RunMachine(Options{Home: home, CodexHomes: []string{codexHome}})
+			agents := filepath.Join(codexHome, "AGENTS.md")
+			if tc.fails != "" {
+				want := strings.ReplaceAll(tc.fails, "{root}", root)
+				if report.Err == nil || !strings.Contains(report.Err.Error(), want) {
+					t.Fatalf("err = %v, want it to hold %q", report.Err, want)
+				}
+				for _, path := range []string{agents, compiledRulesPath(home)} {
+					if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+						t.Errorf("%s was written over unread rules: %v", path, err)
+					}
+				}
+				if rows := rulesRowsOf(t, home, codexHome); !hasRow(rows, LevelFail, "global-rules ERROR ", strings.TrimPrefix(want, "global rules: ")) {
+					t.Errorf("doctor has no ERROR row holding %q: %v", want, rows)
+				}
+				return
+			}
+			if report.Err != nil {
+				t.Fatalf("global: %v\n%v", report.Err, report.Events)
+			}
+			want := tc.want(root)
+			if got, block := readFixture(t, agents), artifact.RulesBegin+"\n"+want+artifact.RulesEnd+"\n"; got != block {
+				t.Errorf("AGENTS.md:\n%s\nwant:\n%s", got, block)
+			}
+			if got, file := readFixture(t, compiledRulesPath(home)), artifact.GlobalMarker(artifact.Markdown, "~/.claude/rules")+"\n\n"+want; got != file {
+				t.Errorf("OpenCode rules:\n%s\nwant:\n%s", got, file)
+			}
+			if tc.skip != "" {
+				prefix := strings.ReplaceAll(tc.skip, "{root}", root)
+				if skips := messages(report.Events, VerbSkip); !slices.ContainsFunc(skips, func(s string) bool { return strings.HasPrefix(s, prefix) }) {
+					t.Errorf("no skip row starts %q: %q", prefix, skips)
+				}
+			}
+		})
+	}
+}
+
+// Doctor judges the plugin rules with the user's: missing, stale, over budget;
+// uninstall takes them out.
+func TestGlobalRulesPluginDoctorAndUninstall(t *testing.T) {
+	home, codexHome, root := pluginRulesHome(t)
+	agents := filepath.Join(codexHome, "AGENTS.md")
+	remove := filepath.Join(home, ".claude", "rules", "r.md")
+	if err := os.Remove(remove); err != nil {
+		t.Fatal(err)
+	}
+	rows := rulesRowsOf(t, home, codexHome)
+	if !hasRow(rows, LevelFail, agents, "MISSING") || !hasRow(rows, LevelFail, compiledRulesPath(home), "MISSING") {
+		t.Errorf("plugin rules alone, not installed, are not MISSING: %v", rows)
+	}
+	runRules(t, home, codexHome, false, false)
+	rows = rulesRowsOf(t, home, codexHome)
+	for _, row := range rows {
+		if row.Level == LevelFail {
+			t.Errorf("after install, a failing rules row: %v", row)
+		}
+	}
+	pointed := "PATH-SCOPED " + filepath.Join(root, "rules", "scoped.md") + " delivered to Codex and OpenCode as a read-on-match pointer"
+	if !hasRow(rows, LevelOK, pointed) {
+		t.Errorf("no row %q: %v", pointed, rows)
+	}
+	writeMachineFixture(t, filepath.Join(root, "rules", "life-cycle.md"), strings.Repeat("x", 13<<10)+"\n")
+	rows = rulesRowsOf(t, home, codexHome)
+	if !hasRow(rows, LevelFail, agents, "STALE") || !hasRow(rows, LevelFail, compiledRulesPath(home), "STALE") {
+		t.Errorf("an edited plugin rule is not STALE: %v", rows)
+	}
+	if !hasRow(rows, LevelWarn, "GLOBAL-BUDGET ") {
+		t.Errorf("plugin rules are outside the budget: %v", rows)
+	}
+	runRules(t, home, codexHome, false, false)
+	runRules(t, home, codexHome, false, true)
+	for _, path := range []string{agents, compiledRulesPath(home)} {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("uninstall left %s: %v", path, err)
+		}
+	}
+}
+
+// A proven hook reads the user's rules folder, never a plugin's: a plugin's
+// scoped pointer stays in the hook's text unless the folder links the file.
+func TestGlobalRulesPluginPointerUnderHook(t *testing.T) {
+	home, _, root := pluginRulesHome(t)
+	claude := filepath.Join(home, ".claude")
+	policy, err := config.LoadConfigLayers("", home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooked := func() string {
+		set, err := loadGlobalRules(home, []string{claude}, policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set.For(ruleproof.Verdict{Proven: true})
+	}
+	const pointer = "<!-- rule: flights/rules/scoped.md (path-scoped) -->"
+	if got := hooked(); !strings.Contains(got, pointer) {
+		t.Errorf("the hook's text dropped an unlinked plugin pointer:\n%s", got)
+	}
+	if err := os.Symlink(filepath.Join(root, "rules", "scoped.md"), filepath.Join(claude, "rules", "linked.md")); err != nil {
+		t.Fatal(err)
+	}
+	if got := hooked(); strings.Contains(got, pointer) || !strings.Contains(got, "<!-- rule: flights/rules/life-cycle.md -->") {
+		t.Errorf("the hook's text keeps a linked rule's pointer:\n%s", got)
 	}
 }

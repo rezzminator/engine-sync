@@ -16,11 +16,13 @@ type RuleSet struct {
 	// read-on-match pointer, each under its `<!-- rule: … -->` line, in sorted
 	// relative-path order; "" when none.
 	Body string
-	// Unscoped is Body without the pointers, for an engine whose rule hook
-	// delivers the path-scoped rules (package ruleproof).
+	// Unscoped is Body without the pointers of the Scoped rules, for an engine
+	// whose rule hook delivers them (package ruleproof).
 	Unscoped string
-	// Scoped are the path-scoped rules' paths.
+	// Scoped are the paths of the path-scoped rules the hook delivers.
 	Scoped []string
+	// Pointed are the path-scoped rules no hook reads: pointers in Unscoped too.
+	Pointed []string
 	// Targeted are always-on rules with a `visible-to:` key:
 	// compiled like any other, so they reach every Codex and OpenCode loop.
 	Targeted []string
@@ -43,10 +45,19 @@ func CompileRules(rules []claudesource.Rule, label string, transform func(body, 
 			continue
 		}
 		name := label + "/" + rule.Rel
+		readAt := name
+		if rule.Label != "" {
+			name, readAt = rule.Label, rule.ReadAt
+		}
 		if rule.Scope != nil {
-			set.Scoped = append(set.Scoped, rule.Path)
-			blocks = append(blocks, "<!-- rule: "+name+" (path-scoped) -->\nBefore working on a file matching `"+
-				strings.Join(rule.Scope, "`, `")+"`, read "+name+" and follow it.\n")
+			pointer := "<!-- rule: " + name + " (path-scoped) -->\nBefore working on a file matching `" +
+				strings.Join(rule.Scope, "`, `") + "`, read " + readAt + " and follow it.\n"
+			blocks = append(blocks, pointer)
+			if rule.Unhooked {
+				set.Pointed, unscoped = append(set.Pointed, rule.Path), append(unscoped, pointer)
+			} else {
+				set.Scoped = append(set.Scoped, rule.Path)
+			}
 			continue
 		}
 		compiled := strings.TrimSpace(transform(rule.Body, rule.Path))

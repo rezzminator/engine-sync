@@ -24,6 +24,13 @@ type Rule struct {
 	// VisibleTo reports a `visible-to:` key: it narrows the
 	// rule's loops on Claude Code only.
 	VisibleTo bool
+	// Label names the rule in the compiled text where its directory's label
+	// and Rel do not; "" otherwise.
+	Label string
+	// Unhooked is a rule no rule hook reads: a path-scoped one stays a
+	// pointer, naming ReadAt, on every engine.
+	Unhooked bool
+	ReadAt   string
 	// Include and Exclude are the `visible-to:` loop names; both nil reach
 	// every loop, as a value that is no such mapping does.
 	Include, Exclude []string
@@ -47,6 +54,27 @@ func Rules(dir string, read func(string) ([]byte, error)) ([]Rule, error) {
 	rules := make([]Rule, 0, len(rels))
 	for _, rel := range rels {
 		rules = append(rules, loadRule(filepath.Join(dir, rel), filepath.ToSlash(rel), read))
+	}
+	return rules, nil
+}
+
+// PluginRules reads a plugin root's rules/*.md through read, in file-name
+// order. An absent rules folder holds no rules; one that is there and cannot
+// be listed is an error, never an empty set.
+func PluginRules(root string, read func(string) ([]byte, error)) ([]Rule, error) {
+	dir := filepath.Join(root, "rules")
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read rules %s: %w", dir, err)
+	}
+	var rules []Rule
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".md") {
+			rules = append(rules, loadRule(filepath.Join(dir, entry.Name()), entry.Name(), read))
+		}
 	}
 	return rules, nil
 }

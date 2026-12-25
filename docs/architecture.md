@@ -71,7 +71,7 @@ Canonical public terms are source, target, artifact, mirror, marker, project sco
 | installping | The anonymous install count: one bounded ping per UTC day, its id and day files, the manifest's version |
 | engine | Shared rendering, validation and reconciliation pipeline |
 | reconcile | Filesystem plan, ownership, kept outputs and selective cleanup |
-| machine | Account targets and machine source mirrors through the pipeline; global always-on rules and the rule hooks; retirements and doctor --machine rows |
+| machine | Account targets and machine source mirrors through the pipeline; global always-on rules (the user's and the listed plugins') and the rule hooks; retirements and doctor --machine rows |
 | cliargs | Flag sets, exit codes and usage every command shares; the extraction that keeps cli inside the size-cmd budget |
 | pluginlog | engine-sync's own logging module: bounded level files, rotation, held rows |
 | runlog | The adapter onto pluginlog: where engine-sync's rows go and which rows a project command writes |
