@@ -65,6 +65,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - Work lands on `develop`; `develop` is protected by the ruleset `develop keeps its history`: never force-push or delete it.
 - `main` is protected by `main is release-only`: it moves only by merging the `develop` -> `main` pull request with a merge commit, after `ci` passes; never a direct push, never an admin override.
 - Every pull request merged into `main` publishes: its version moves past main's, and a pre-release version (`-dev.N`) is bumped to the real release version in that pull request.
+- When the new version reaches the `X.Y.Z` of `cli.Version`, the release commit moves `cli.Version` (`internal/cli/main.go`, `docs/interface.md`) to the next minor's `-alpha`, then rebuilds the checksums with `scripts/build-release.sh --write-sums`.
 - Before opening it: `git fetch origin main`, then `make release-check` passes.
 - After the merge, the `publish` job tags `v{version}` on the merge commit and creates the GitHub release; nobody pushes a tag by hand.
 
