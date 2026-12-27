@@ -10,6 +10,18 @@
 
 Claude Code is the source: `CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.claude/skills`, `.claude/rules`, `.mcp.json`. engine-sync carries them to what Codex reads (`.codex/` with its roles, hooks and MCP servers, role TOMLs in each Codex home, `.agents/skills`) and what OpenCode reads (`.opencode/`), and is the single writer of every one of those files. engine-sync compiles each project's `AGENTS.md` from `CLAUDE.md` with its always-on `.claude/rules` and the Codex adapter; set `"orientation": "native"` to have both engines read `CLAUDE.md` in place instead, which writes no project `AGENTS.md` and carries neither those rules nor the adapter. A rule with `paths:` reaches the agent whose file or shell tool call names a matching file, through a hook `engine-sync global` installs in Codex and, where it is installed, OpenCode, and the plugin runs in Claude Code ([Path-scoped rules](docs/interface.md#path-scoped-rules)). Skills reach both engines through one link, and the `hooks` of `.claude/settings.json` become `.codex/hooks.json`. Codex and OpenCode install nothing; Codex runs the rule hook only once it is trusted, and until it has run there `AGENTS.md` keeps a line pointing at each such rule.
 
+## Install
+
+```sh
+claude plugin install engine-sync --marketplace rezzminator/professor
+```
+
+Or inside Claude Code: `/plugin install engine-sync --marketplace rezzminator/professor`. Then start a new chat, or type `/reload-plugins`. It keeps itself up to date.
+
+- Needs Claude Code 2.1.292 or later, macOS or Linux on amd64 or arm64, and `curl`.
+- Update by hand: `claude plugin update engine-sync@professor`. Remove: `claude plugin uninstall engine-sync@professor`.
+- Sends one anonymous install count a day, no prompts or paths; `DO_NOT_TRACK=1` in the environment turns it off ([what it sends](#install-count)).
+
 ## Commands
 
 | Command | Purpose |
@@ -36,8 +48,6 @@ Exit codes: 0 pass, 1 a finding or failure, 2 a usage error, 75 a write refused 
 ## The plugin
 
 `plugins/engine-sync/` is the Claude Code plugin: after Write or Edit marked an in-scope Claude source, `Stop` rebuilds and checks both mirrors and blocks the turn's end on a failing stage; `SessionStart` rebuilds a mirror a `git pull` left stale. Its wrapper, `libexec/engine-sync`, finds the binary for the plugin's version (`$ENGINE_SYNC_BIN`, a cache reverified on every adoption, then a bounded release download checked against `libexec/SHA256SUMS`).
-
-Optional: to send no anonymous install count, set `ENGINE_SYNC_INSTALL_PING_OFFLINE=1` (or `DO_NOT_TRACK=1`) in the environment Claude Code starts with: your shell profile, or the `env` block of `~/.claude/settings.json`. See [Install count](#install-count).
 
 ## Where things live
 
@@ -84,6 +94,17 @@ No project configuration is required. Global roles come from `${CLAUDE_CONFIG_DI
 ## Configuration
 
 Configuration is one typed resolver over built-in defaults, machine policy, project policy, environment and flags, validated before any stage runs. The key table, layer rules, config commands, schemas, adapter templates and examples live in [Policy resolution and schemas](docs/interface.md#policy-resolution-and-schemas).
+
+## For agents
+
+- Install: `claude plugin install engine-sync --marketplace rezzminator/professor`. It ends with `✔ Successfully installed plugin: engine-sync@professor (scope: user)`. Every option is optional.
+- Version: `claude --version` must print 2.1.292 or later; `claude update` fixes an older one.
+- Runs: the `engine-sync` binary on hook events. The first run downloads it from the GitHub release and checks it against the plugin's `SHA256SUMS`.
+- Writes: `~/.local/share/engine-sync/` (the binary), `~/.local/state/engine-sync/` (records, logs, the install id), the Codex and OpenCode files of a project that opted in, and the machine's Codex roles. Once, in `~/.claude/settings.json`, it turns on Claude Code's auto-update for the marketplace it came from (with `FORCE_AUTOUPDATE_PLUGINS=1` when Claude Code's own updater is off; switch it off in `/plugin` → Marketplaces).
+- Sends: one anonymous install count a day at most to `install-ping.rezzminator.workers.dev`: a random id, the version, the OS and architecture ([Install count](#install-count)). `DO_NOT_TRACK=1` in the environment turns it off.
+- Check: `claude plugin list` shows `engine-sync@professor` with `Status: ✔ enabled`; `test -x "${ENGINE_SYNC_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/engine-sync}/bin/engine-sync" && echo ok` prints `ok` after the first chat start.
+- Remove: `claude plugin uninstall engine-sync@professor`. Those two folders and the generated files stay until you delete them.
+- `Cannot add marketplace "professor"` or `Marketplace "professor" is already added from a different source`: another repository was added under that name. `claude plugin marketplace remove professor` removes it, its plugins and their saved options; then run the install command again for each plugin.
 
 ## Develop
 

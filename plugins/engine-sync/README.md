@@ -5,13 +5,18 @@
 ## Install
 
 ```sh
-claude plugin marketplace add rezzminator/professor
-claude plugin install engine-sync@professor
+claude plugin install engine-sync --marketplace rezzminator/professor
 ```
+
+Or inside Claude Code: `/plugin install engine-sync --marketplace rezzminator/professor`. Then start a new chat, or type `/reload-plugins`. It keeps itself up to date.
+
+- Needs Claude Code 2.1.292 or later, macOS or Linux on amd64 or arm64, and `curl`.
+- Update by hand: `claude plugin update engine-sync@professor`. Remove: `claude plugin uninstall engine-sync@professor`.
+- Sends one anonymous install count a day, no prompts or paths; `DO_NOT_TRACK=1` in the environment turns it off ([what it sends](https://github.com/rezzminator/engine-sync#install-count)).
 
 ## What it does
 
-- After Write or Edit marks an in-scope Claude source (anything under `.claude/`, a `CLAUDE.md`, a `.mcp.json`, a global command), the `Stop` hook rebuilds and checks the Codex mirror (`.codex/`, `.agents/skills`) and the OpenCode mirror (`.opencode/`). Both engines read `CLAUDE.md` in place; set `"orientation": "compiled"` in `.claude/engine-sync.json` to have `AGENTS.md` compiled instead. A mirror that fails its check blocks the turn's end, naming the failing stage, so the model repairs it.
+- After Write or Edit marks an in-scope Claude source (anything under `.claude/`, a `CLAUDE.md`, a `.mcp.json`, a global command), the `Stop` hook rebuilds and checks the Codex mirror (`.codex/`, `.agents/skills`) and the OpenCode mirror (`.opencode/`). `AGENTS.md` is compiled from `CLAUDE.md`; set `"orientation": "native"` in `.claude/engine-sync.json` to have both engines read `CLAUDE.md` in place instead. A mirror that fails its check blocks the turn's end, naming the failing stage, so the model repairs it.
 - At session start it rebuilds a mirror a `git pull` left stale, and refreshes the machine-level Codex roles using the common machine target resolver, including default destinations.
 - At each tool call that names a file, in a shell command too, it gives the agent the full text of every `.claude/rules` file whose `paths:` matches, once per agent context, where Claude Code does not load the rule itself. `engine-sync global` installs the same hook in Codex, which asks you to trust it under `/hooks`, and in OpenCode.
 - A project is in scope for the mirrors when it carries `.claude/engine-sync.json`, the legacy `.claude/codex-build.json`, or a mirror engine-sync generated; every other project is left alone.

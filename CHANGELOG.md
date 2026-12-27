@@ -6,7 +6,12 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ### Added
 
+- The README has a section for agents, and `llms.txt` points at it: the command, the minimum version, what the plugin runs, writes and sends, how to check it and how to remove it.
 - `engine-sync global` compiles the `rules/*.md` of each plugin in `machine.plugins` into the Codex and OpenCode global rules, after your own, under `<!-- rule: {plugin}/rules/{file}.md -->`; a rule your rules folder links compiles once. `doctor --machine` and the size budget count them.
+
+### Changed
+
+- One command installs the plugin: `claude plugin install engine-sync --marketplace rezzminator/professor`. This repository's own marketplace is now named `engine-sync` (was `professor`), so it no longer blocks the `professor` one, or the other way round. An install made from this repository's address keeps updating. A machine that added this repository as `professor` earlier is still refused when it adds the family: `claude plugin marketplace remove professor` clears it, removing those plugins and their saved options, then install again.
 
 ## [0.13.0] — 2026-12-24
 
