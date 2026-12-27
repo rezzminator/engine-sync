@@ -55,7 +55,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 ## Sacred ground
 
 - **Byte identity:** a compiler change that alters a mirror's bytes is a release note, never a refactor; markers are rendered only in `internal/artifact/marker.go`; legacy headers are read-only ownership claims, never emitted.
-- **Publication:** NEVER push, tag or release without the user's explicit ask in the current turn.
+- **Publication:** every commit on `develop` or a work branch is pushed at once, unasked; NEVER tag or release without the user's explicit ask in the current turn.
 - **Nothing identifying** ships in a tracked file: no machine-absolute path, no private term; the leak gate is the backstop.
 - **The real home:** a test NEVER reads or writes the real `$HOME`, Codex home or Claude config dir; `testjail` refuses to run on it.
 
