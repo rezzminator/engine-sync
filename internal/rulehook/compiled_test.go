@@ -6,12 +6,13 @@ import (
 
 	"github.com/rezzminator/engine-sync/internal/paths"
 	"github.com/rezzminator/engine-sync/internal/source"
+	"github.com/rezzminator/engine-sync/internal/testjail"
 )
 
 // A plugin enabled only in a second targeted config dir is named by its Codex
 // role in a delivered global rule, as `global` names it in a compiled one.
 func TestADeliveredGlobalRuleNamesThePluginsOfEveryTargetedDir(t *testing.T) {
-	home := t.TempDir()
+	home := testjail.Scratch(t)
 	first, second := filepath.Join(home, ".claude"), filepath.Join(home, "second")
 	market := filepath.Join(home, "market")
 	for path, body := range map[string]string{

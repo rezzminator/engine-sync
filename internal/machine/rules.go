@@ -14,7 +14,6 @@ import (
 	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	reconciler "github.com/rezzminator/engine-sync/internal/reconcile"
-	"github.com/rezzminator/engine-sync/internal/rewrite"
 	"github.com/rezzminator/engine-sync/internal/ruleproof"
 	"github.com/rezzminator/engine-sync/internal/source"
 	"github.com/rezzminator/engine-sync/internal/target/codex"
@@ -66,9 +65,12 @@ func loadGlobalRules(home string, configDirs []string, policy config.Config) (gl
 	if err != nil {
 		return globalRules{}, err
 	}
-	plugin, err := pluginRules(home, configDirs, policy.Machine.Plugins)
+	plugin, err := source.PluginRules(policy.Machine.Plugins, configDirs)
 	if err != nil {
 		return globalRules{}, err
+	}
+	for i := range plugin {
+		plugin[i].ReadAt, plugin[i].Unhooked = homeRelative(home, plugin[i].Path), true
 	}
 	transform, warnings, err := GlobalRuleTransform(home, configDirs, policy)
 	if err != nil {
@@ -85,33 +87,6 @@ func homeRelative(home, path string) string {
 		return "~/" + filepath.ToSlash(rel)
 	}
 	return path
-}
-
-// pluginRules are the listed plugins' rules in the list's order, then by file
-// name, each labelled "{plugin}/rules/{file}". A plugin no config dir
-// resolves has none, as it has no twins; the agents step warns of it. One that
-// could not be looked up and no dir resolves is an error, never "none".
-func pluginRules(home string, configDirs, names []string) ([]source.Rule, error) {
-	resolved, failed, _ := source.ResolvePlugins(names, configDirs)
-	for _, failure := range failed {
-		if !slices.ContainsFunc(resolved, func(p source.Plugin) bool { return p.Name == failure.Plugin }) {
-			return nil, errors.New(failure.Problem)
-		}
-	}
-	var all []source.Rule
-	for _, plugin := range resolved {
-		rules, err := source.PluginRules(plugin.Root, paths.ReadRegular)
-		if err != nil {
-			return nil, fmt.Errorf("plugin %s: %w", plugin.Name, err)
-		}
-		for _, rule := range rules {
-			rule.Label = plugin.Name + "/rules/" + rule.Rel
-			rule.ReadAt, rule.Unhooked = homeRelative(home, rule.Path), true
-			rule.Body = rewrite.PluginRootIn(rule.Body, plugin.Root)
-			all = append(all, rule)
-		}
-	}
-	return all, nil
 }
 
 // mergeRules puts the plugin rules after the user's. A user rule that is the
