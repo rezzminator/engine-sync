@@ -167,7 +167,7 @@ func TestHookDeliversAndThenReplacesThePointers(t *testing.T) {
 	}
 
 	put(t, filepath.Join(codexHome, "config.toml"), "", 0o600)
-	const reason = "the SessionStart hook is not trusted; open Codex and trust it under /hooks"
+	const reason = "could not confirm with Codex that the SessionStart hook is trusted: codex app-server ended without an answer"
 	if got, warnings := build(); !strings.Contains(got, pointer+" `sub/*.txt`, read .claude/rules/birds.md and follow it.\n") ||
 		!slices.Equal(warnings, []string{"ORIENTATION 1 path-scoped project rule(s) reach Codex and OpenCode as AGENTS.md pointers, not by the rule hook: Codex " + codexHome + ": " + reason}) {
 		t.Errorf("untrusted, AGENTS.md is\n%s\nwarnings %q", got, warnings)

@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
+	"github.com/rezzminator/engine-sync/internal/guard"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	"github.com/rezzminator/engine-sync/internal/ruledelivery"
 )
@@ -127,16 +130,19 @@ func hookGroups(events map[string]any, name string) ([]any, error) {
 	return groups, nil
 }
 
-func ownedGroup(group any) bool {
+func ownedGroup(group any) bool { return ownedHandler(group) != "" }
+
+// ownedHandler is engine-sync's command in group, "" when it holds none.
+func ownedHandler(group any) string {
 	fields, _ := group.(map[string]any)
 	handlers, _ := fields["hooks"].([]any)
 	for _, handler := range handlers {
 		fields, _ := handler.(map[string]any)
 		if command, _ := fields["command"].(string); strings.Contains(command, ownedCommand) {
-			return true
+			return command
 		}
 	}
-	return false
+	return ""
 }
 
 func sameJSON(a, b any) bool {
@@ -145,11 +151,18 @@ func sameJSON(a, b any) bool {
 	return errA == nil && errB == nil && bytes.Equal(first, second)
 }
 
+// codexPlace is engine-sync's group of one event in hooks.json: its digest,
+// the keys Codex may name it by and the command it runs.
+type codexPlace struct {
+	Digest, Command string
+	Keys            []string
+}
+
 // codexState is what Codex would run from codexHome: engine-sync's entries,
-// the digest of each event's group and the trust config.toml gives it. The
-// error is the first thing keeping the hook from running; the digests and the
+// the place of each event's group and the trust config.toml gives it. The
+// error is the first thing keeping the hook from running; the places and the
 // trust of the other events are filled all the same.
-func (i Install) codexState(codexHome string) (receipt, map[string]string, error) {
+func (i Install) codexState(codexHome string) (receipt, map[string]codexPlace, error) {
 	file := filepath.Join(codexHome, "hooks.json")
 	raw, err := paths.ReadRegular(file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -192,7 +205,7 @@ func (i Install) codexState(codexHome string) (receipt, map[string]string, error
 	if err != nil {
 		return receipt{}, nil, err
 	}
-	state, installed, groupDigests := receipt{Trusted: map[string]string{}}, []any{}, map[string]string{}
+	state, installed, places := receipt{Trusted: map[string]string{}}, []any{}, map[string]codexPlace{}
 	for _, event := range codexEvents {
 		groups, err := hookGroups(events, event.Name)
 		if err != nil {
@@ -208,9 +221,11 @@ func (i Install) codexState(codexHome string) (receipt, map[string]string, error
 		if err != nil {
 			return receipt{}, nil, fmt.Errorf("encode Codex hooks: %w", err)
 		}
-		groupDigests[event.Name] = textDigest(group)
+		place := codexPlace{Digest: textDigest(group), Command: ownedHandler(groups[at])}
 		for _, path := range []string{file, real} {
-			entry, ok := config.Hooks.State[fmt.Sprintf("%s:%s:%d:0", path, event.Key, at)]
+			key := fmt.Sprintf("%s:%s:%d:0", path, event.Key, at)
+			place.Keys = append(place.Keys, key)
+			entry, ok := config.Hooks.State[key]
 			if ok && entry.Enabled != nil && !*entry.Enabled {
 				first(fmt.Errorf("the %s hook is turned off in Codex; turn it on under /hooks", event.Name))
 			}
@@ -218,20 +233,22 @@ func (i Install) codexState(codexHome string) (receipt, map[string]string, error
 				state.Trusted[event.Name] = entry.TrustedHash
 			}
 		}
+		places[event.Name] = place
 	}
 	encoded, err := json.Marshal(installed)
 	if err != nil {
 		return receipt{}, nil, fmt.Errorf("encode Codex hooks: %w", err)
 	}
 	state.Installed = textDigest(encoded)
-	return state, groupDigests, problem
+	return state, places, problem
 }
 
 func codexName(codexHome string) string { return "codex-" + textDigest([]byte(codexHome))[:16] }
 
 // staleTrust is each trust hash seen at a change of the entries, with the
 // digest of the group it was first seen on: Codex keeps a hash after the entry
-// it was given for has changed, and it proves only that entry.
+// it was given for has changed, and it proves only that entry. First seen is
+// not proof of given for, so another digest only raises a doubt for Codex.
 type staleTrust struct {
 	Given map[string]string `json:"given"`
 }
@@ -240,24 +257,17 @@ type staleTrust struct {
 // before they change.
 func (i Install) ForgetCodexTrust(codexHome string) error {
 	// An incomplete or turned-off hook still names what each trust was for.
-	state, groups, err := i.codexState(codexHome)
+	state, places, err := i.codexState(codexHome)
 	if err != nil && len(state.Trusted) == 0 {
 		return nil // no earlier trust to forget
 	}
-	file := i.proofFile(codexName(codexHome) + "-stale")
-	stale, err := readRecord[staleTrust](file)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if stale.Given == nil {
-		stale.Given = map[string]string{}
-	}
-	for event, hash := range state.Trusted {
-		if _, known := stale.Given[hash]; !known {
-			stale.Given[hash] = groups[event]
+	return i.amendStale(codexHome, true, func(given map[string]string) {
+		for event, hash := range state.Trusted {
+			if _, known := given[hash]; !known {
+				given[hash] = places[event].Digest
+			}
 		}
-	}
-	return writeRecord(file, stale)
+	})
 }
 
 // ForgetCodex removes the records of a Codex home the hook left.
@@ -275,7 +285,7 @@ func (i Install) forget(name string) error {
 
 // Codex is the verdict on one Codex home.
 func (i Install) Codex(codexHome string) Verdict {
-	state, groups, err := i.codexState(codexHome)
+	state, places, err := i.codexState(codexHome)
 	if err != nil {
 		return unproven("%v", err)
 	}
@@ -286,13 +296,89 @@ func (i Install) Codex(codexHome string) Verdict {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return unproven("%v", err)
 	}
+	var doubted []string
 	for _, event := range codexEvents {
 		hash := state.Trusted[event.Name]
-		if given, seen := stale.Given[hash]; hash == "" || seen && given != groups[event.Name] {
-			return unproven("the %s hook is not trusted; open Codex and trust it under /hooks", event.Name)
+		if given, seen := stale.Given[hash]; hash == "" || seen && given != places[event.Name].Digest {
+			doubted = append(doubted, event.Name)
+		}
+	}
+	if len(doubted) != 0 {
+		if verdict := i.settleDoubt(codexHome, doubted, state.Trusted, places); !verdict.Proven {
+			return verdict
 		}
 	}
 	return i.proves(codexName(codexHome), state)
+}
+
+// settleDoubt asks Codex once about the doubted events. Proven means it trusts
+// each at its place; the stale rows that said otherwise are then corrected, so
+// the next check does not ask.
+func (i Install) settleDoubt(codexHome string, doubted []string, trusted map[string]string, places map[string]codexPlace) Verdict {
+	const unconfirmed = "could not confirm with Codex that the %s hook is trusted: %v"
+	hooks, err := i.askCodex(codexHome)
+	if err != nil {
+		return unproven(unconfirmed, doubted[0], err)
+	}
+	corrected := map[string]string{}
+	for _, event := range doubted {
+		at := slices.IndexFunc(hooks, func(hook codexHook) bool {
+			return hook.Command == places[event].Command && slices.Contains(places[event].Keys, hook.Key)
+		})
+		switch {
+		case at < 0:
+			return unproven(unconfirmed, event, "codex app-server does not list it")
+		case !hooks[at].Enabled:
+			return unproven("the %s hook is turned off in Codex; turn it on under /hooks", event)
+		}
+		switch status := hooks[at].TrustStatus; status {
+		case "trusted", "managed":
+		case "untrusted", "modified":
+			return unproven("the %s hook is not trusted; open Codex and trust it under /hooks", event)
+		default:
+			return unproven(unconfirmed, event, fmt.Sprintf("codex app-server answered trust status %q", status))
+		}
+		// config.toml may hold two hashes, one per path of hooks.json: only
+		// the one Codex computes for this entry was given for it.
+		if hash := trusted[event]; hash != "" && hash == hooks[at].CurrentHash {
+			corrected[hash] = places[event].Digest
+		}
+	}
+	if len(corrected) == 0 {
+		return Verdict{Proven: true}
+	}
+	err = i.amendStale(codexHome, false, func(given map[string]string) { maps.Copy(given, corrected) })
+	if err != nil {
+		return unproven("cannot record that Codex trusts the hook: %v", err)
+	}
+	return Verdict{Proven: true}
+}
+
+// staleWait bounds the wait for another writer of a stale record.
+const staleWait = 2 * time.Second
+
+// amendStale changes codexHome's stale record, one writer at a time; create
+// says whether a home without a record gets one.
+func (i Install) amendStale(codexHome string, create bool, amend func(given map[string]string)) (err error) {
+	file := i.proofFile(codexName(codexHome) + "-stale")
+	release, err := guard.Lock(i.state(), file, staleWait)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
+	stale, err := readRecord[staleTrust](file)
+	if errors.Is(err, fs.ErrNotExist) {
+		if !create {
+			return nil
+		}
+	} else if err != nil {
+		return err
+	}
+	if stale.Given == nil {
+		stale.Given = map[string]string{}
+	}
+	amend(stale.Given)
+	return writeRecord(file, stale)
 }
 
 // RecordCodex is the hook's own word that it ran from codexHome.

@@ -39,10 +39,8 @@ func (i Install) OpenCodePlugin() ([]byte, error) {
 // its program on PATH, or the data directory it makes at its first run. The
 // configuration directory says nothing, since engine-sync writes there too.
 func (i Install) UsesOpenCode() (bool, error) {
-	for _, dir := range filepath.SplitList(i.Get("PATH")) {
-		if info, err := os.Stat(filepath.Join(dir, "opencode")); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return true, nil
-		}
+	if i.onPath("opencode") != "" {
+		return true, nil
 	}
 	data := i.Get("XDG_DATA_HOME")
 	if !filepath.IsAbs(data) {

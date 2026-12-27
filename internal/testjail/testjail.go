@@ -79,6 +79,18 @@ func runJailedTests(tests func() int, base string) int {
 		warnSetup("%v", err)
 		return 1
 	}
+	// A `codex` that answers nothing shadows the operator's: a check in doubt
+	// would otherwise start it.
+	bin := filepath.Join(root, "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		warnSetup("create jail directory %s: %v", bin, err)
+		return 1
+	}
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		warnSetup("write the jail's codex: %v", err)
+		return 1
+	}
+	jailed["PATH"] = bin + string(os.PathListSeparator) + os.Getenv("PATH")
 	for _, name := range clearedEnv {
 		if err := os.Unsetenv(name); err != nil {
 			warnSetup("clear %s: %v", name, err)

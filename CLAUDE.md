@@ -26,7 +26,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - manifest: the plugin's version · `plugins/engine-sync/.claude-plugin/plugin.json`
 - hooks: `mark` after a Write or Edit; the rule hook before and after each file or shell tool call, when Claude Code itself loads a path-scoped rule, and at session start; `stop`; `start` and `install-ping` at session start (async) · `plugins/engine-sync/hooks/hooks.json`
 - wrapper: the POSIX sh entry every hook runs; resolves `$ENGINE_SYNC_BIN` (never linked), then the cache, then a checksum-verified download pinned in `plugins/engine-sync/libexec/SHA256SUMS` · `plugins/engine-sync/libexec/engine-sync`
-- `testjail`: every test package's `TestMain` points `HOME`, `TMPDIR` and the XDG roots into temp dirs and clears every engine-sync and Claude env var; `RanUnprivileged` re-runs, under root, a test whose fixture is a permission bit as uid 65534 · `internal/testjail/testjail.go`
+- `testjail`: every test package's `TestMain` points `HOME`, `TMPDIR` and the XDG roots into temp dirs and clears every engine-sync and Claude env var; a `codex` that only fails shadows the operator's on `PATH`; `RanUnprivileged` re-runs, under root, a test whose fixture is a permission bit as uid 65534 · `internal/testjail/testjail.go`
 - wrapper tests: the wrapper against a fake binary and a local release server · `internal/wrappertest/`
 - leak gate: the identifying-content scan over a private, untracked terms file · `scripts/leak-check.sh`
 

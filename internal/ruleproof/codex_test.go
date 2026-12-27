@@ -2,12 +2,15 @@ package ruleproof
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rezzminator/engine-sync/internal/guard"
 )
 
 const foreignHooks = `{
@@ -103,11 +106,148 @@ func wire(t *testing.T, i Install, codexHome string) {
 	putProofFile(t, file, string(next), 0o600)
 }
 
+// fakeCodex puts a `codex` on the install's PATH, in dir, whose app-server
+// notes each question in `asked` and answers hooks/list with `answer`.
+func fakeCodex(t *testing.T, i *Install) (dir string) {
+	t.Helper()
+	dir = filepath.Join(i.Home, "codex-bin")
+	putProofFile(t, filepath.Join(dir, "codex"), `#!/bin/sh
+printf 'run %s CODEX_HOME=%s\n' "$*" "$CODEX_HOME" >>'`+dir+`/asked'
+while read -r line; do
+	printf '%s\n' "$line" >>'`+dir+`/asked'
+	case "$line" in *'"hooks/list"'*) cat '`+dir+`/answer'; exit 0 ;; esac
+done
+`, 0o755)
+	get := i.Get
+	i.Get = func(name string) string {
+		if name == "PATH" {
+			return dir
+		}
+		return get(name)
+	}
+	return dir
+}
+
+// codexLists writes the fake's hooks/list answer for the entries now in
+// hooks.json, each with status, or with the one named for its event. The
+// current hash is config.toml's for the key, unless one is named
+// "currentHash".
+func codexLists(t *testing.T, dir, codexHome, status string, named ...map[string]string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(codexHome, "hooks.json"))
+	if os.IsNotExist(err) {
+		return
+	}
+	must(t, err)
+	var document struct {
+		Hooks map[string][]struct{ Hooks []struct{ Command string } }
+	}
+	must(t, json.Unmarshal(raw, &document))
+	config, err := os.ReadFile(filepath.Join(codexHome, "config.toml"))
+	if !os.IsNotExist(err) {
+		must(t, err)
+	}
+	var hooks []map[string]any
+	for _, event := range codexEvents {
+		for at, group := range document.Hooks[event.Name] {
+			key := fmt.Sprintf("%s/hooks.json:%s:%d:0", codexHome, event.Key, at)
+			_, after, _ := strings.Cut(string(config), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = \"", key))
+			current, _, _ := strings.Cut(after, `"`)
+			trust := status
+			for _, each := range named {
+				if own, ok := each[event.Name]; ok {
+					trust = own
+				}
+				if own, ok := each["currentHash"]; ok {
+					current = own
+				}
+			}
+			hooks = append(hooks, map[string]any{"key": key, "command": group.Hooks[0].Command, "enabled": true,
+				"trustStatus": trust, "currentHash": current})
+		}
+	}
+	answer, err := json.Marshal(map[string]any{"id": 1, "result": map[string]any{"data": []any{map[string]any{"cwd": codexHome, "hooks": hooks}}}})
+	must(t, err)
+	putProofFile(t, filepath.Join(dir, "answer"), `{"id":0,"result":{}}`+"\n"+`{"method":"note"}`+"\n"+string(answer)+"\n", 0o600)
+}
+
+// questions is how many times the fake's app-server was started.
+func questions(t *testing.T, dir string) int {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "asked"))
+	if os.IsNotExist(err) {
+		return 0
+	}
+	must(t, err)
+	return strings.Count(string(raw), "run app-server ")
+}
+
+// Entries A, B and A again, B seen while the trust was still A's: the stale
+// list files A's trust under B, and only Codex can say it holds.
+func TestAStaleDoubtIsSettledByCodex(t *testing.T) {
+	i, codexHome := installed(t)
+	dir := fakeCodex(t, &i)
+	expect := func(step, want string, asked int) {
+		t.Helper()
+		got := i.Codex(codexHome)
+		if got.Reason != want || got.Proven != (want == "") || questions(t, dir) != asked {
+			t.Fatalf("%s: proven %v, %q, asked %d times; want %q, %d", step, got.Proven, got.Reason, questions(t, dir), want, asked)
+		}
+	}
+	wire(t, i, codexHome)
+	trust(t, codexHome, "one-", "")
+	must(t, i.RecordCodex(codexHome))
+	expect("trusted and ran", "", 0)
+
+	file := filepath.Join(codexHome, "hooks.json")
+	current, err := os.ReadFile(file)
+	must(t, err)
+	// Another writer's PostToolUse entry, which the next install replaces.
+	putProofFile(t, file, strings.Replace(string(current), "rules/waiting", "rules/elsewhere", 1), 0o600)
+	wire(t, i, codexHome)
+	codexLists(t, dir, codexHome, "trusted", map[string]string{"currentHash": "another"})
+	expect("A, B, A", "", 1)
+	asked, err := os.ReadFile(filepath.Join(dir, "asked"))
+	must(t, err)
+	want := "run app-server --disable plugins CODEX_HOME=" + codexHome + "\n" +
+		`{"id":0,"method":"initialize","params":{"clientInfo":{"name":"engine-sync","version":"1"}}}` + "\n" +
+		`{"method":"initialized"}` + "\n" +
+		`{"id":1,"method":"hooks/list","params":{"cwds":["` + codexHome + `"]}}` + "\n"
+	if string(asked) != want {
+		t.Fatalf("Codex was asked\n%swant\n%s", asked, want)
+	}
+	// The hash Codex computes is not the one read: nothing to file it under.
+	codexLists(t, dir, codexHome, "trusted")
+	expect("the doubt stands", "", 2)
+	expect("the doubt stays settled", "", 2)
+
+	// A really untrusted entry: every check asks while the doubt stands.
+	i.ClaudeDir = "/moved"
+	wire(t, i, codexHome)
+	codexLists(t, dir, codexHome, "modified")
+	expect("changed", "the SessionStart hook is not trusted; open Codex and trust it under /hooks", 3)
+	codexLists(t, dir, codexHome, "trusted", map[string]string{"PostToolUse": "untrusted"})
+	expect("one untrusted", "the PostToolUse hook is not trusted; open Codex and trust it under /hooks", 4)
+	codexLists(t, dir, codexHome, "trusted")
+	expect("all trusted, not run", "the hook has not run since it last changed; start one session and make one tool call", 5)
+
+	// Both writers of the stale list take its lock.
+	release, err := guard.Lock(i.state(), i.proofFile(codexName(codexHome)+"-stale"))
+	must(t, err)
+	err = i.ForgetCodexTrust(codexHome)
+	must(t, release())
+	if !errors.Is(err, guard.ErrBusy) {
+		t.Fatalf("wrote past another writer's lock: %v", err)
+	}
+}
+
 func TestCodexIsProvenOnlyWhileItsHookRuns(t *testing.T) {
 	i, codexHome := installed(t)
+	dir := fakeCodex(t, &i)
 	first := i.ClaudeDir
 	expect := func(step, want string) {
 		t.Helper()
+		codexLists(t, dir, codexHome, "untrusted")
 		if got := i.Codex(codexHome); got.Reason != want || got.Proven != (want == "") {
 			t.Fatalf("%s: proven %v, %q; want %q", step, got.Proven, got.Reason, want)
 		}
