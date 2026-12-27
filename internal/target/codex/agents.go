@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/rezzminator/engine-sync/internal/artifact"
 	"github.com/rezzminator/engine-sync/internal/config"
+	"github.com/rezzminator/engine-sync/internal/enginetools"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	"github.com/rezzminator/engine-sync/internal/reconcile"
 	"github.com/rezzminator/engine-sync/internal/rewrite"
@@ -22,6 +23,7 @@ func compileAgents(
 	result *Result,
 ) {
 	options.Kind = "agent"
+	options.Agents, options.Commands = all.PluginAgents(), all.WithPluginCommands(options.Commands, "$")
 	cfg := all.Codex
 	seen := map[string]string{}
 	for _, project := range projects {
@@ -91,7 +93,7 @@ func compileAgents(
 				Header:       artifact.Marker(artifact.TOML, filepath.ToSlash(rel)) + "\n",
 				Name:         name,
 				Description:  transformMarkdown(front.Fields["description"], options),
-				Instructions: instructions + transformMarkdown(strings.TrimSpace(body), options),
+				Instructions: instructions + transformMarkdown(strings.TrimSpace(body), options) + enginetools.Note("codex", front.Fields["tools"], front.Fields["skills"], all.MCP),
 				ModelComment: true,
 			}, front, cfg.ModelMap, entry.Path)
 			if err != nil {
@@ -211,9 +213,9 @@ func codexReadOnly(tools string) bool {
 // than a read here because a generated agent's Markdown exists only in memory
 // until the build phase writes it; its Path labels errors and, against
 // agentsDir, names the source the generated marker credits. A plugin agent
-// takes its twin name, credits its plugin, and its text takes the agent
-// roster and its plugin root.
-func renderGlobalAgentTOML(agent claudesource.Agent, agentsDir string, agents map[string]string, policies ...config.Config) (string, string, string, error) {
+// takes its twin name, credits its plugin, and its text takes the agent and
+// command rosters and its plugin root.
+func renderGlobalAgentTOML(agent claudesource.Agent, agentsDir string, rosters Rosters, policies ...config.Config) (string, string, string, error) {
 	mdPath, raw := agent.Path, string(agent.Raw)
 	front, body, err := claudesource.Parse(raw)
 	if err != nil {
@@ -244,7 +246,7 @@ func renderGlobalAgentTOML(agent claudesource.Agent, agentsDir string, agents ma
 		return "", "", "", fmt.Errorf("%s", strings.Join(problems, "; "))
 	}
 	marker := globalAgentMarkerSource(mdPath, agentsDir, cfg.Machine.AgentMarkerDir)
-	ctx := rewrite.Context{Engine: "codex", Kind: "agent", Source: mdPath, Agents: agents}
+	ctx := rewrite.Context{Engine: "codex", Kind: "agent", Source: mdPath, Agents: rosters.Agents, Roster: rosters.Commands}
 	if agent.Plugin != nil {
 		marker, ctx.PluginRoot = claudesource.PluginMarkerSource(agent.Plugin, mdPath), agent.Plugin.Root
 	}
@@ -260,7 +262,7 @@ func renderGlobalAgentTOML(agent claudesource.Agent, agentsDir string, agents ma
 		Header:       artifact.WithManagedBy(globalRoleHeader(marker), cfg.Machine.ManagedBy),
 		Name:         name,
 		Description:  description,
-		Instructions: body,
+		Instructions: body + enginetools.Note(ctx.Engine, front.Fields["tools"], front.Fields["skills"], cfg.MCP),
 	}, front, cfg.Codex.ModelMap, mdPath)
 	if err != nil {
 		return "", "", "", err
@@ -292,10 +294,18 @@ const claudeInheritModel = "inherit"
 
 type codexRole struct{ Model, Effort, Sandbox string }
 
-// RenderMachineAgent is one machine agent's role name and TOML; agents is the
-// project's plugin agent roster.
-func RenderMachineAgent(agent claudesource.Agent, dir string, agents map[string]string, cfg ...config.Config) (string, string, error) {
-	name, content, _, err := renderGlobalAgentTOML(agent, dir, agents, cfg...)
+// Rosters map each plugin agent id and each command id a machine agent may
+// name to its Codex name.
+type Rosters struct{ Agents, Commands map[string]string }
+
+// MachineRosters are the rosters of a machine project's agents.
+func MachineRosters(p *claudesource.Project) Rosters {
+	return Rosters{Agents: p.AgentRoster, Commands: machineCommandRoster(p.SourceCommandDir, &Result{Source: p})}
+}
+
+// RenderMachineAgent is one machine agent's role name and TOML.
+func RenderMachineAgent(agent claudesource.Agent, dir string, rosters Rosters, cfg ...config.Config) (string, string, error) {
+	name, content, _, err := renderGlobalAgentTOML(agent, dir, rosters, cfg...)
 	return name, content, err
 }
 func ValidateRole(text string) error { return validateTOML(text) }

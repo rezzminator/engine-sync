@@ -13,7 +13,7 @@ import (
 const openCodeBuiltinDenialsForReadBashAgent = "tools:\n" +
 	"  apply_patch: false\n  edit: false\n  execute: false\n  glob: false\n  grep: false\n" +
 	"  invalid: false\n  lsp: false\n  plan_exit: false\n  question: false\n  skill: false\n" +
-	"  todowrite: false\n  webfetch: false\n  websearch: false\n  write: false\n"
+	"  todowrite: false\n  webfetch: false\n  websearch: false\n  write: false\n  task: true\n"
 
 const openCodeBuiltinDenialsForReadOnly = "tools:\n" +
 	"  apply_patch: false\n  bash: false\n  edit: false\n  execute: false\n  glob: false\n  grep: false\n" +
@@ -37,11 +37,16 @@ func TestRenderOpenCodeToolsBlockDisablesToolsOutsideClaudeAllowList(t *testing.
 	}
 }
 
-func TestRenderOpenCodeToolsBlockLetsWriteAndEditReachApplyPatch(t *testing.T) {
-	for _, allowList := range []string{"Write", "Edit"} {
-		got, _ := renderOpenCodeToolsBlock("worker.md", allowList, nil)
-		if strings.Contains(got, "  apply_patch: false\n") {
-			t.Fatalf("%s did not allow OpenCode's model editing tool:\n%s", allowList, got)
+// OpenCode reads a deny of any of its three file tools as a deny of all, so an
+// agent granted one of Claude's two is denied none.
+func TestRenderOpenCodeToolsBlockLetsWriteAndEditReachEveryFileTool(t *testing.T) {
+	want := openCodeBuiltinDenialsForReadOnly
+	for _, tool := range []string{"apply_patch", "edit", "write"} {
+		want = strings.Replace(want, "  "+tool+": false\n", "", 1)
+	}
+	for _, allowList := range []string{"Read, Write", "Read, Edit", "Read, Write, Edit", "Read, MultiEdit", "Read, NotebookEdit"} {
+		if got, _ := renderOpenCodeToolsBlock("worker.md", allowList, nil); got != want {
+			t.Fatalf("%s: tools block = %q; want %q", allowList, got, want)
 		}
 	}
 }
@@ -135,9 +140,14 @@ func TestRenderOpenCodeToolsBlockWarnsOnToolsItCannotMap(t *testing.T) {
 		},
 		{
 			name:      "unmapped Claude tool",
-			allowList: "Read, NotebookEdit",
+			allowList: "Read, Teleport",
 			servers:   "  hub_*: false\n",
-			warning:   "unmapped Claude tool NotebookEdit in worker.md — no OpenCode equivalent; it stays denied",
+			warning:   "unmapped Claude tool Teleport in worker.md — no OpenCode equivalent; it stays denied",
+		},
+		{
+			name:      "a tool the agent's note replaces is no warning",
+			allowList: "Read, SendMessage, mcp__seat__save, mcp__seat__*",
+			servers:   "  hub_*: false\n",
 		},
 		{
 			name:      "malformed MCP tool",
@@ -147,12 +157,12 @@ func TestRenderOpenCodeToolsBlockWarnsOnToolsItCannotMap(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, warnings := renderOpenCodeToolsBlock("worker.md", tc.allowList, []string{"hub"}, config.MCP{Renamed: map[string]string{"legacy": "hub", "archive": "hub"}})
+			got, warnings := renderOpenCodeToolsBlock("worker.md", tc.allowList, []string{"hub"}, config.MCP{ClaudeOnly: []string{"seat"}, Renamed: map[string]string{"legacy": "hub", "archive": "hub"}})
 			want := openCodeBuiltinDenialsForReadOnly + tc.servers
 			if got != want {
 				t.Fatalf("tools block = %q; want %q", got, want)
 			}
-			if len(warnings) != 1 || warnings[0] != tc.warning {
+			if strings.Join(warnings, "\n") != tc.warning {
 				t.Fatalf("warnings = %q, want [%q]", warnings, tc.warning)
 			}
 		})

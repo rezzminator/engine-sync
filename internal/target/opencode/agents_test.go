@@ -7,6 +7,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/diag"
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
 	"github.com/rezzminator/engine-sync/internal/testjail"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -99,5 +100,22 @@ func TestOpenCodeAgentToolsRewritesAreSeparateFromProse(t *testing.T) {
 				t.Errorf("prose rewrite changed the Read permission: %s", raw)
 			}
 		})
+	}
+}
+
+// A project agent names the agents and commands of a listed plugin by their
+// twins' names, no record of the plugin read.
+func TestOpenCodeProjectAgentNamesPluginTwins(t *testing.T) {
+	root, home := testjail.Scratch(t), testjail.Scratch(t)
+	writeOpenCodeFixture(t, filepath.Join(root, "CLAUDE.md"), "Root.\n")
+	writeOpenCodeFixture(t, filepath.Join(root, ".claude", "agents", "lab.md"), "---\nname: lab\ndescription: Lab.\n---\nSpawn `kit:scan`, then /kit:doctor; other:scan stays.\n")
+	policy := config.Default()
+	policy.OpenCode.AgentPreamble, policy.Machine.Plugins = "", []string{"kit"}
+	if result, err := Compile(Options{Root: root, Home: home, Mode: ModeBuild, Config: &policy}); err != nil || !result.OK {
+		t.Fatalf("build = %#v, %v", result, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, ".opencode", "agent", "lab.md"))
+	if want := "---\nSpawn `kit-scan`, then /kit-doctor; other:scan stays.\n"; err != nil || !strings.HasSuffix(string(raw), want) {
+		t.Fatalf("agent %q, %v; want it to end %q", raw, err, want)
 	}
 }

@@ -87,8 +87,10 @@ type Agents struct {
 }
 
 type MCP struct {
-	GlobalServers []string          `json:"globalServers"`
-	Renamed       map[string]string `json:"renamed"`
+	GlobalServers []string `json:"globalServers"`
+	// ClaudeOnly are servers of Claude Code alone; compiled agents do without.
+	ClaudeOnly []string          `json:"claudeOnly"`
+	Renamed    map[string]string `json:"renamed"`
 }
 
 type Machine struct {
@@ -166,7 +168,7 @@ func Default() Config {
 		Rewrites:    []Rewrite{},
 		CommandDirs: []string{},
 		Agents:      Agents{PassthroughKeys: []string{}},
-		MCP:         MCP{GlobalServers: []string{}, Renamed: map[string]string{}},
+		MCP:         MCP{GlobalServers: []string{}, ClaudeOnly: []string{}, Renamed: map[string]string{}},
 		Machine: Machine{
 			SourceAgentsDir: "agents",
 			ClaudeAgentsDir: "",
@@ -434,6 +436,13 @@ func Validate(cfg Config) error {
 	for _, server := range cfg.MCP.GlobalServers {
 		if strings.TrimSpace(server) == "" {
 			return errors.New("mcp.globalServers: empty server")
+		}
+	}
+	for _, server := range cfg.MCP.ClaudeOnly {
+		if strings.TrimSpace(server) == "" {
+			return errors.New("mcp.claudeOnly: empty server")
+		} else if slices.Contains(cfg.MCP.GlobalServers, server) {
+			return fmt.Errorf("mcp.claudeOnly: %q is also in mcp.globalServers", server)
 		}
 	}
 	for server, replacement := range cfg.MCP.Renamed {

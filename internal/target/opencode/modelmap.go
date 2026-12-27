@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/engine"
+	"github.com/rezzminator/engine-sync/internal/enginetools"
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -28,8 +30,9 @@ var claudeToOpenCodeTools = map[string][]string{
 	"Glob":            {"glob"},
 	"Grep":            {"grep"},
 	"LSP":             {"lsp"},
+	"MultiEdit":       {openCodeEditTool, openCodeApplyPatchTool},
+	"NotebookEdit":    {openCodeEditTool, openCodeApplyPatchTool},
 	"Read":            {"read"},
-	"SendMessage":     {openCodeTaskTool},
 	"Skill":           {"skill"},
 	"TodoRead":        {openCodeTodoWriteTool},
 	"TodoWrite":       {openCodeTodoWriteTool},
@@ -114,7 +117,7 @@ func renderOpenCodeToolsBlock(source, allowList string, known []string, policies
 		}
 		if !strings.HasPrefix(strings.ToLower(claudeTool), "mcp__") {
 			openCodeTools, ok := claudeToOpenCodeTools[claudeTool]
-			if !ok {
+			if !ok && !enginetools.Mapped(claudeTool) {
 				warnings = append(warnings, fmt.Sprintf(
 					"unmapped Claude tool %s in %s — no OpenCode equivalent; it stays denied", claudeTool, source))
 			}
@@ -132,6 +135,9 @@ func renderOpenCodeToolsBlock(source, allowList string, known []string, policies
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("malformed MCP tool %s in %s — %v; it stays denied", claudeTool, source, err))
 			continue
+		}
+		if name, _, _ := enginetools.Server(parseName); slices.Contains(policy.ClaudeOnly, name) {
+			continue // no such server here: the agent's note says so
 		}
 		if !knownServer[server] {
 			unmapped[server] = true
@@ -164,6 +170,11 @@ func renderOpenCodeToolsBlock(source, allowList string, known []string, policies
 		}
 		mcpAllowed[server][server+"_"+tool] = true
 	}
+	// OpenCode reads a deny of write, edit or apply_patch as one permission
+	// over all three, so an agent granted any of them is denied none.
+	if allowed["write"] || allowed[openCodeEditTool] {
+		allowed["write"], allowed[openCodeEditTool], allowed[openCodeApplyPatchTool] = true, true, true
+	}
 	denied := make([]string, 0, len(openCodeToolIDs))
 	for _, tool := range openCodeToolIDs {
 		if !allowed[tool] {
@@ -175,6 +186,10 @@ func renderOpenCodeToolsBlock(source, allowList string, known []string, policies
 	content.WriteString("tools:\n")
 	for _, tool := range denied {
 		fmt.Fprintf(&content, "  %s: false\n", tool)
+	}
+	if allowed[openCodeTaskTool] {
+		// A spawned agent gets the task tool only from its own rule for it.
+		fmt.Fprintf(&content, "  %s: true\n", openCodeTaskTool)
 	}
 	// A retired or unknown server is denied outright: OpenCode enables a tool
 	// its map leaves out, so leaving the server unnamed would not deny it.

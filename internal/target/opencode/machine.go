@@ -31,18 +31,7 @@ func renderOpenCodeMachine(p source.Project, cfg config.Config) ([]artifact.Arti
 	for _, s := range p.Warnings {
 		warn("%s", s)
 	}
-	roster := map[string]string{}
-	discoverOpenCodeCommandRoster(p.SourceCommandDir, roster, problem, dangling, &p)
-	for _, failure := range p.PluginFailures {
-		// A plugin that could not be read keeps every "/{plugin}:…" on its
-		// flattened twin name (rewrite.CommandsIn's prefix key).
-		roster[failure.Plugin+":"] = "/" + source.PluginTwinName(failure.Plugin, "")
-	}
-	for _, plugin := range p.Plugins {
-		for _, entry := range pluginCommandEntries(plugin) {
-			roster[source.CommandName(entry.Rel)] = "/" + openCodeFlatName(entry.Rel)
-		}
-	}
+	roster := machineCommands(&p, problem, dangling)
 	output := filepath.Join(p.Home, ".config", openCodeName(), "command")
 	compileOpenCodeCommands(p.SourceCommandDir, "$HOME/.claude/commands", roster, output, add, problem, warn, dangling, &p, cfg.Machine.ManagedBy, cfg)
 	// A plugin's commands and skills are OpenCode commands, as machine skills
@@ -79,6 +68,26 @@ func renderOpenCodeMachine(p source.Project, cfg config.Config) ([]artifact.Arti
 	return outputs, ds
 }
 
+// machineCommands maps every command id a machine text may name, the user's
+// commands and each listed plugin's commands and skills, to its OpenCode name.
+func machineCommands(p *source.Project, problem func(string, ...any), dangling func(string, error)) map[string]string {
+	roster := map[string]string{}
+	if p.SourceCommandDir != "" {
+		discoverOpenCodeCommandRoster(p.SourceCommandDir, roster, problem, dangling, p)
+	}
+	for _, failure := range p.PluginFailures {
+		// A plugin that could not be read keeps every "/{plugin}:…" on its
+		// flattened twin name (rewrite.CommandsIn's prefix key).
+		roster[failure.Plugin+":"] = "/" + source.PluginTwinName(failure.Plugin, "")
+	}
+	for _, plugin := range p.Plugins {
+		for _, entry := range pluginCommandEntries(plugin) {
+			roster[source.CommandName(entry.Rel)] = "/" + openCodeFlatName(entry.Rel)
+		}
+	}
+	return roster
+}
+
 // MachineAgentsDir is OpenCode's global agent directory,
 // {home}/.config/opencode/agents (https://opencode.ai/docs/agents/).
 func MachineAgentsDir(home string) string {
@@ -101,6 +110,8 @@ func renderOpenCodeMachineAgents(p source.Project, cfg config.Config) ([]artifac
 	}
 	dir := MachineAgentsDir(p.Home)
 	known := knownMCPServers(nil, "", cfg.MCP)
+	// The commands pass reports what this listing trips over.
+	roster := machineCommands(&p, func(string, ...any) {}, func(string, error) {})
 	for _, failure := range p.PluginFailures {
 		kept := failure.Kept(dir)
 		add(kept)
@@ -123,7 +134,7 @@ func renderOpenCodeMachineAgents(p source.Project, cfg config.Config) ([]artifac
 		if a.Plugin != nil {
 			spec.Marker, spec.PluginRoot = source.PluginMarkerSource(a.Plugin, a.Path), a.Plugin.Root
 		}
-		renderOpenCodeAgent(spec, a.Front, a.Body, map[string]string{}, cfg.OpenCode.ModelMap, known, cfg.Rewrites, add, problem, warn, cfg)
+		renderOpenCodeAgent(spec, a.Front, a.Body, roster, cfg.OpenCode.ModelMap, known, cfg.Rewrites, add, problem, warn, cfg)
 	}
 	return outputs, ds
 }

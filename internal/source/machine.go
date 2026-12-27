@@ -19,6 +19,9 @@ type MachineOptions struct {
 	// Plugins is machine.plugins: the Claude plugins whose agents join the
 	// set, resolved against every ClaudeConfigDirs entry.
 	Plugins []string
+	// CommandDir holds the machine commands an agent's text may name; empty
+	// when the caller renders no text.
+	CommandDir string
 }
 
 // declarationLine finds a top-level from: key in a source whose header does
@@ -122,6 +125,9 @@ func LoadMachine(home, agentsDir, generatedDir string, options ...MachineOptions
 		p.Agents = append(p.Agents, Agent{Name: a.Name, Path: a.Path, Raw: a.Content, Front: front, Body: body, Generated: true})
 	}
 	p.loadPlugins(opts.Plugins, opts.ClaudeConfigDirs, true)
+	if p.SourceCommandDir = opts.CommandDir; p.SourceCommandDir != "" {
+		p.Markdown(p.SourceCommandDir, nil, silentReporter())
+	}
 	p.frozen = true
 	return p, nil
 }
@@ -159,10 +165,15 @@ func LoadMachineCommands(home, sourceHome string, uninstall bool, configDirs []s
 	return p
 }
 
+// silentReporter drops what a listing reports, another pass's to say.
+func silentReporter() Reporter {
+	return Reporter{Problem: func(string) {}, Warning: func(string) {}, Dangling: func(string, string, error) {}}
+}
+
 // loadSkillRoots snapshots each config dir's skills. What the listing has to
 // report is cached with it and replayed to the target that reads it.
 func (p *Project) loadSkillRoots(configDirs []string) {
-	silent := Reporter{Problem: func(string) {}, Warning: func(string) {}, Dangling: func(string, string, error) {}}
+	silent := silentReporter()
 	for _, dir := range configDirs {
 		if dir == "" {
 			continue

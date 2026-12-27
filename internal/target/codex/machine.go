@@ -153,6 +153,7 @@ func renderCodexMachine(p source.Project, cfg config.Config) ([]artifact.Artifac
 			outputs = append(outputs, artifact.Artifact{Path: a.Path, Content: a.Raw, Source: filepath.Join(p.AgentSourceDir, a.Name+".md"), Syntax: artifact.YAMLFront})
 		}
 	}
+	rosters := MachineRosters(&p)
 	for _, a := range p.Agents {
 		problems, warnings := source.ValidateAgent(a.Path, a.Front, cfg.Agents.PassthroughKeys, a.Generated)
 		for _, w := range warnings {
@@ -165,7 +166,7 @@ func renderCodexMachine(p source.Project, cfg config.Config) ([]artifact.Artifac
 			continue
 		}
 		if !a.Front.Engines.CodexOff() {
-			name, text, warning, err := renderGlobalAgentTOML(a, p.AgentSourceDir, p.AgentRoster, cfg)
+			name, text, warning, err := renderGlobalAgentTOML(a, p.AgentSourceDir, rosters, cfg)
 			if err != nil {
 				diagnostics = append(diagnostics, diag.Diagnostic{Severity: diag.Error, Path: a.Path, Message: err.Error()})
 				continue

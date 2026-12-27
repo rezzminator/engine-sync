@@ -8,10 +8,18 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 - The README has a section for agents, and `llms.txt` points at it: the command, the minimum version, what the plugin runs, writes and sends, how to check it and how to remove it.
 - `engine-sync global` compiles the `rules/*.md` of each plugin in `machine.plugins` into the Codex and OpenCode global rules, after your own, under `<!-- rule: {plugin}/rules/{file}.md -->`; a rule your rules folder links compiles once. `doctor --machine` and the size budget count them.
+- Every compiled agent says, in a `## Tools in this engine` section, what to do for each Claude Code tool its engine lacks or names otherwise, and which file to read for each skill Claude Code preloads. `mcp.claudeOnly` lists the MCP servers whose tools exist in Claude Code alone.
+- `doctor --machine` has `agent-fit` rows, and `check` the same rule for a project's agents: they fail when an agent names a tool, model alias, agent, command or preloaded skill its engine does not have, an MCP server that Claude Code has and the engine lacks (a warning when Claude Code lacks it too), or when a plugin of the same marketplace as a listed one ships agents with no twin.
+- `global` sets OpenCode's `subagent_depth` to 5 when a compiled agent spawns agents and your config has no value. OpenCode's own limit refuses every spawn a sub-agent makes.
 
 ### Changed
 
 - One command installs the plugin: `claude plugin install engine-sync --marketplace rezzminator/professor`. This repository's own marketplace is now named `engine-sync` (was `professor`), so it no longer blocks the `professor` one, or the other way round. An install made from this repository's address keeps updating. A machine that added this repository as `professor` earlier is still refused when it adds the family: `claude plugin marketplace remove professor` clears it, removing those plugins and their saved options, then install again.
+
+### Fixed
+
+- On OpenCode, an agent granted `Write` but not `Edit` can save files again: the `edit: false` it carried denied writing too. An agent granted `Agent` can spawn from inside another agent, and `SendMessage` no longer grants spawning.
+- A machine agent's text calls commands by their Codex and OpenCode names (`/kit:guide` becomes `$kit-guide` or `/kit-guide`), and a project agent's text names the agents and commands of `machine.plugins` the same way. Both kept the Claude Code spelling.
 
 ## [0.13.0] — 2026-12-24
 

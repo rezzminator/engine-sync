@@ -70,6 +70,7 @@ Canonical public terms are source, target, artifact, mirror, marker, project sco
 | artifact | Artifact shapes and ownership-marker syntax |
 | installping | The anonymous install count: one bounded ping per UTC day, its id and day files, the manifest's version |
 | engine | Shared rendering, validation and reconciliation pipeline |
+| enginetools | What stands for each Claude Code tool on Codex and OpenCode: the note a compiled agent carries, and the tools no map covers |
 | reconcile | Filesystem plan, ownership, kept outputs and selective cleanup |
 | machine | Account targets and machine source mirrors through the pipeline; global always-on rules (the user's and the listed plugins') and the rule hooks; retirements and doctor --machine rows |
 | cliargs | Flag sets, exit codes and usage every command shares; the extraction that keeps cli inside the size-cmd budget |

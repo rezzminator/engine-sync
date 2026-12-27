@@ -388,9 +388,9 @@ func compileGlobalAgents(home, sourceRepo string, cfg *config.Config, claudeConf
 func compileMachineAgents(model source.Project, cfg *config.Config) ([]compiledAgent, error) {
 	agentsDir := model.AgentSourceDir
 	agentSources := model.Agents
-	compiled := make([]compiledAgent, 0, len(agentSources))
+	compiled, rosters := make([]compiledAgent, 0, len(agentSources)), codex.MachineRosters(&model)
 	for _, src := range agentSources {
-		name, content, err := codex.RenderMachineAgent(src, agentsDir, model.AgentRoster, *cfg)
+		name, content, err := codex.RenderMachineAgent(src, agentsDir, rosters, *cfg)
 		if err != nil {
 			return nil, err
 		}
