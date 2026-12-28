@@ -493,8 +493,9 @@ func TestAuditHookHangingChildDeadline(t *testing.T) {
 	r := newRig(t, "")
 	writeFile(t, r.wrapper, r.shipped, 0o755)
 	binary := filepath.Join(r.home, "child")
-	// The child outlives the run: only the wrapper's child deadline ends it.
-	writeFile(t, binary, "#!/bin/sh\nexec sleep 86400\n", 0755)
+	// The child outlives the run: only the wrapper's child deadline ends it, or
+	// the test run's own end, so a killed run leaves no child behind.
+	writeFile(t, binary, fmt.Sprintf("#!/bin/sh\nwhile [ -d '%s' ] && kill -0 %d 2>/dev/null; do sleep 1; done\n", r.home, os.Getpid()), 0755)
 	out, errout, rc := r.run(t, `{}`, []string{"ENGINE_SYNC_BIN=" + binary}, "hook", "claude", "stop")
 	want := `{"systemMessage":"engine-sync WARNING: hook child exited 143 (` + binary + `); mirrors were not checked"}` + "\n"
 	if rc != 0 || out != want {
