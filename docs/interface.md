@@ -176,7 +176,7 @@ On OpenCode an agent granted `Write` or `Edit` is denied none of `write`, `edit`
 
 - a tool engine-sync has no counterpart for, or of an MCP server neither `mcp.globalServers` nor `mcp.claudeOnly` lists;
 - a `model:` alias missing from a non-empty `modelMap` of the engine, unless the agent pins that engine's own model;
-- an MCP server an agent names that Claude Code has and that engine's configuration lacks (a warning when Claude Code lacks it too);
+- an MCP server an agent names that Claude Code has and that engine's configuration lacks (a warning when Claude Code lacks it too); OpenCode also has a server for each `.js` or `.ts` file in the `plugins/` or `plugin/` folder beside its config, under the file name;
 - a `subagent_type` or a `{plugin}:{name}` id that is no agent, command or skill on that engine, and a preloaded skill with no file there;
 - an enabled Claude plugin that ships agents and is not in `machine.plugins`, when it comes from the marketplace of a listed one (else a warning).
 

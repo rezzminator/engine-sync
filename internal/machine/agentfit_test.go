@@ -52,6 +52,18 @@ func TestAgentFitRows(t *testing.T) {
 			{LevelWarn, "agent-fit codex: MCP server docs is not in {home}/.codex/config.toml; its tools fail in gamma" + hint}}},
 		{name: "a config that does not parse is not an absent server", files: map[string]string{".config/opencode/opencode.jsonc": `{"mcp":`}, want: []Row{
 			{LevelFail, "agent-fit opencode: could not look for its MCP servers: parse OpenCode config {home}/.config/opencode/opencode.jsonc: "}}},
+		{name: "a server OpenCode gets from a plugin file", files: map[string]string{
+			".config/opencode/opencode.jsonc": `{}`, ".config/opencode/plugins/docs.js": "export {}\n",
+		}, want: []Row{{LevelOK, "agent-fit agents=3 state=ok"}}},
+		{name: "a plugin file in the singular folder", files: map[string]string{
+			".config/opencode/opencode.jsonc": `{}`, ".config/opencode/plugin/docs.ts": "export {}\n",
+		}, want: []Row{{LevelOK, "agent-fit agents=3 state=ok"}}},
+		{name: "neither a folder nor another kind of file is a plugin", files: map[string]string{
+			".config/opencode/opencode.jsonc": `{}`, ".config/opencode/plugins/docs.js/x": "x", ".config/opencode/plugins/docs.md": "x",
+			".config/opencode/plugins/other.js": "export {}\n",
+		}, want: []Row{{LevelFail, "agent-fit opencode: MCP server docs is not in {home}/.config/opencode/opencode.jsonc; its tools fail in gamma" + hint}}},
+		{name: "a plugin folder that cannot be listed is not an empty one", files: map[string]string{".config/opencode/plugin": "x"}, want: []Row{
+			{LevelFail, "agent-fit opencode: could not look for its MCP servers: list OpenCode plugins {home}/.config/opencode/plugin: "}}},
 		{name: "a plugin of the family whose agents have no twin", files: map[string]string{
 			".claude/settings.json":                  `{"enabledPlugins":{"flights@team-market":true,"extra@team-market":true}}`,
 			"market/plugins/extra/agents/one.md":     "---\ndescription: One.\n---\nOne.\n",

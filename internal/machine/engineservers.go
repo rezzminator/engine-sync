@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -67,7 +68,9 @@ func codexServers(home string) (serversIn, error) {
 	return found, nil
 }
 
-// openCodeServers reads the global OpenCode config's mcp and plugin keys.
+// openCodeServers reads the global OpenCode config's mcp and plugin keys, and
+// the plugin files OpenCode loads from the folders beside the config: each
+// serves its tools under its own name, as `crosschat.js` does.
 func openCodeServers(home string) (serversIn, error) {
 	config, err := readOpenCodeConfig(home)
 	found := serversIn{Path: config.Path}
@@ -87,6 +90,33 @@ func openCodeServers(home string) (serversIn, error) {
 		}
 		if plugin, ok := value.(string); ok {
 			found.Plugins = append(found.Plugins, plugin)
+		}
+	}
+	for _, folder := range []string{"plugins", "plugin"} {
+		// The folder beside the config as written, never beside a symlink's target.
+		dir := filepath.Join(filepath.Dir(openCodeConfigPath(home)), folder)
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return found, fmt.Errorf("list OpenCode plugins %s: %w", dir, err)
+		}
+		for _, entry := range entries {
+			extension := filepath.Ext(entry.Name())
+			if extension != ".js" && extension != ".ts" {
+				continue
+			}
+			info, err := os.Stat(filepath.Join(dir, entry.Name())) // a link counts as what it names
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return found, fmt.Errorf("look at OpenCode plugin %s: %w", filepath.Join(dir, entry.Name()), err)
+			}
+			if !info.IsDir() {
+				found.Names = append(found.Names, strings.TrimSuffix(entry.Name(), extension))
+			}
 		}
 	}
 	return found, nil
