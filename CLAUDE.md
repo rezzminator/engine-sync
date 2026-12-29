@@ -34,8 +34,8 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 
 ## Local
 
-- Affected: `go test ./internal/{pkg}/ -run {Test} -count=1`, or `./cmd/engine-sync/`
-- Full: `go test ./...`; permanent project and machine fixtures live in `testdata/projects/`.
+- One package: `go test ./internal/{pkg}/ -count=1`, or `./cmd/engine-sync/`; one test: add `-run {Test}`
+- Every test: `go test ./...`; full check: `make check`; permanent project and machine fixtures live in `testdata/projects/`.
 - Golden: `scripts/golden-projects.py --binary PATH --fixture {plain|integration}` rewrites `testdata/projects/{fixture}/golden/artifacts.json` (`compiled` orientation) and `testdata/projects/{fixture}/golden/artifacts-native.json` (`native`).
 - Tree: `scripts/check-tree_test.sh`, then `LEAK_TERMS={checkout}/scripts/leak-terms.txt scripts/check-tree.sh` (`LEAK_TERMS` defaults to `{checkout}/scripts/leak-terms.txt`). With no terms supplied, `publication` prints GAP and the run exits 3 when nothing else failed: no pass, no red; a named unusable file is ERROR.
 - Static: install the staticcheck version in `scripts/tool-versions.txt`, then `staticcheck ./...`.
