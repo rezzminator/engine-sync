@@ -585,6 +585,17 @@ func TestProjectBuildAdopt(t *testing.T) {
 		var out, errOut bytes.Buffer
 		return dispatch(args, &out, &errOut, e), out.String(), errOut.String()
 	}
+	// Each run files what it adopts under its own second, so a build's
+	// destination is the plan's with another stamp.
+	stamp := regexp.MustCompile(`/adopted/\d{8}T\d{6}Z/`)
+	movedTo := func(errOut, from, planned string) string {
+		t.Helper()
+		at := regexp.MustCompile(`adopted ` + regexp.QuoteMeta(from) + ` -> (\S+)`).FindStringSubmatch(errOut)
+		if at == nil || stamp.ReplaceAllString(at[1], "/adopted/-/") != stamp.ReplaceAllString(planned, "/adopted/-/") {
+			t.Fatalf("build --adopt moved %s to %v, planned %s: %s", from, at, planned, errOut)
+		}
+		return at[1]
+	}
 	assertHand := func(label string) {
 		t.Helper()
 		if raw, err := os.ReadFile(hand); err != nil || string(raw) != "hand = true\n" {
@@ -609,11 +620,12 @@ func TestProjectBuildAdopt(t *testing.T) {
 	}
 
 	rc, _, errOut = run("codex", "build", "--adopt", root)
-	if rc != 0 || !strings.Contains(errOut, "adopted "+hand+" -> "+adopt[1]) {
+	if rc != 0 {
 		t.Fatalf("build --adopt rc=%d: %s", rc, errOut)
 	}
-	if raw, err := os.ReadFile(adopt[1]); err != nil || string(raw) != "hand = true\n" {
-		t.Fatalf("moved file %s = %q (%v)", adopt[1], raw, err)
+	kept := movedTo(errOut, hand, adopt[1])
+	if raw, err := os.ReadFile(kept); err != nil || string(raw) != "hand = true\n" {
+		t.Fatalf("moved file %s = %q (%v)", kept, raw, err)
 	}
 	if raw, err := os.ReadFile(hand); err != nil || !strings.Contains(string(raw), "reader") || strings.Contains(string(raw), "hand = true") {
 		t.Fatalf("generated %s = %q (%v)", hand, raw, err)
@@ -632,11 +644,12 @@ func TestProjectBuildAdopt(t *testing.T) {
 		t.Fatalf("plan --adopt over %s rc=%d out=%s err=%s", agent, rc, out, errOut)
 	}
 	rc, _, errOut = run("opencode", "build", "--adopt", root)
-	if rc != 0 || !strings.Contains(errOut, "adopted "+agent+" -> "+moved[1]) {
+	if rc != 0 {
 		t.Fatalf("opencode build --adopt rc=%d: %s", rc, errOut)
 	}
-	if raw, err := os.ReadFile(moved[1]); err != nil || string(raw) != "hand opencode\n" {
-		t.Fatalf("moved file %s = %q (%v)", moved[1], raw, err)
+	kept = movedTo(errOut, agent, moved[1])
+	if raw, err := os.ReadFile(kept); err != nil || string(raw) != "hand opencode\n" {
+		t.Fatalf("moved file %s = %q (%v)", kept, raw, err)
 	}
 	if raw, err := os.ReadFile(agent); err != nil || !strings.Contains(string(raw), "Read.") || strings.Contains(string(raw), "hand opencode") {
 		t.Fatalf("generated %s = %q (%v)", agent, raw, err)

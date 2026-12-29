@@ -4,6 +4,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/config"
 	claudesource "github.com/rezzminator/engine-sync/internal/source"
 	"github.com/rezzminator/engine-sync/internal/testjail"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -77,5 +78,22 @@ func TestProjectSourceThatDoesNotParseKeepsItsTwins(t *testing.T) {
 		if !slices.ContainsFunc(result.Problems, func(p string) bool { return strings.HasPrefix(p, "FRONTMATTER-INVALID "+src+":") }) {
 			t.Errorf("problems %q, want %s named FRONTMATTER-INVALID", result.Problems, src)
 		}
+	}
+}
+
+// A project agent names the agents and commands of a listed plugin by their
+// twins' names, no record of the plugin read.
+func TestProjectAgentNamesPluginTwins(t *testing.T) {
+	root, home := testjail.Scratch(t), testjail.Scratch(t)
+	writeCodexFixture(t, filepath.Join(root, "CLAUDE.md"), "Root.\n")
+	writeCodexFixture(t, filepath.Join(root, ".claude", "agents", "lab.md"), "---\nname: lab\ndescription: Lab.\n---\nSpawn `kit:scan`, then /kit:doctor; other:scan stays.\n")
+	policy := config.Default()
+	policy.Codex.GlobalCommands, policy.Codex.AgentPreamble, policy.Machine.Plugins = false, "", []string{"kit"}
+	if result, err := Build(Options{Root: root, Home: home, Config: &policy}); err != nil || !result.OK {
+		t.Fatalf("build = %#v, %v", result, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, ".codex", "agents", "lab.toml"))
+	if want := "developer_instructions = \"\"\"\nSpawn `kit-scan`, then $kit-doctor; other:scan stays.\n\"\"\"\n"; err != nil || !strings.HasSuffix(string(raw), want) {
+		t.Fatalf("role %q, %v; want it to end %q", raw, err, want)
 	}
 }

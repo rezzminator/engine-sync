@@ -4,6 +4,7 @@
 // whose hook is installed, allowed to run, and has run.
 //
 //   - codex.go: the hooks.json entries of a Codex home and their proof
+//   - codex_appserver.go: the question to Codex when that proof is in doubt
 //   - opencode.go: the OpenCode plugin file and its proof
 //   - project.go: one verdict for a project's AGENTS.md, which every engine reads
 package ruleproof
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -46,6 +48,24 @@ type Install struct {
 	Home, ClaudeDir string
 	Get             paths.Env
 	Now             func() time.Time
+	// AskLimit bounds a question to Codex; 0 is askLimit.
+	AskLimit time.Duration
+}
+
+// onPath is the program name on the install's PATH, "" when it is not there.
+func (i Install) onPath(name string) string {
+	for _, dir := range filepath.SplitList(i.Get("PATH")) {
+		// A relative entry, the empty one too, names whatever the working
+		// directory holds.
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		file := filepath.Join(dir, name)
+		if info, err := os.Stat(file); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			return file
+		}
+	}
+	return ""
 }
 
 func (i Install) state() string { return paths.EngineSyncState(i.Get, i.Home) }

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rezzminator/engine-sync/internal/paths"
+	"github.com/rezzminator/engine-sync/internal/rewrite"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -24,6 +25,13 @@ type Rule struct {
 	// VisibleTo reports a `visible-to:` key: it narrows the
 	// rule's loops on Claude Code only.
 	VisibleTo bool
+	// Label names the rule in the compiled text where its directory's label
+	// and Rel do not; "" otherwise.
+	Label string
+	// Unhooked is a rule no rule hook reads: a path-scoped one stays a
+	// pointer, naming ReadAt, on every engine.
+	Unhooked bool
+	ReadAt   string
 	// Include and Exclude are the `visible-to:` loop names; both nil reach
 	// every loop, as a value that is no such mapping does.
 	Include, Exclude []string
@@ -47,6 +55,41 @@ func Rules(dir string, read func(string) ([]byte, error)) ([]Rule, error) {
 	rules := make([]Rule, 0, len(rels))
 	for _, rel := range rels {
 		rules = append(rules, loadRule(filepath.Join(dir, rel), filepath.ToSlash(rel), read))
+	}
+	return rules, nil
+}
+
+// PluginRules are the listed plugins' rules in the list's order, then by file
+// name, each labelled "{plugin}/rules/{file}". A plugin no config dir
+// resolves has none, as it has no twins; the agents step warns of it. One that
+// could not be looked up and no dir resolves is an error, never "none". An
+// absent rules folder holds no rules; one that is there and cannot be listed
+// is an error, never an empty set.
+func PluginRules(names, configDirs []string) ([]Rule, error) {
+	resolved, failed, _ := ResolvePlugins(names, configDirs)
+	for _, failure := range failed {
+		if !slices.ContainsFunc(resolved, func(p Plugin) bool { return p.Name == failure.Plugin }) {
+			return nil, errors.New(failure.Problem)
+		}
+	}
+	var rules []Rule
+	for _, plugin := range resolved {
+		dir := filepath.Join(plugin.Root, "rules")
+		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, fmt.Errorf("plugin %s: read rules %s: %w", plugin.Name, dir, err)
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".md") {
+				rule := loadRule(filepath.Join(dir, entry.Name()), entry.Name(), paths.ReadRegular)
+				rule.Label = plugin.Name + "/rules/" + rule.Rel
+				rule.Body = rewrite.PluginRootIn(rule.Body, plugin.Root)
+				rules = append(rules, rule)
+			}
+		}
 	}
 	return rules, nil
 }

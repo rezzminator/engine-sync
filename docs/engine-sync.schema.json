@@ -97,6 +97,12 @@
         "mcp": {
           "additionalProperties": false,
           "properties": {
+            "claudeOnly": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "globalServers": {
               "items": {
                 "type": "string"
@@ -379,6 +385,12 @@
     "mcp": {
       "additionalProperties": false,
       "properties": {
+        "claudeOnly": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "globalServers": {
           "items": {
             "type": "string"

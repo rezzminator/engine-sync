@@ -87,6 +87,40 @@ type instructionPlan struct {
 	Claim         bool // engine-sync owns the wanted entry after the change
 }
 
+// openCodeSettings is the global OpenCode config as an edit of it starts: an
+// absent one reads as an empty object.
+type openCodeSettings struct {
+	Path     string
+	Existed  bool
+	Mode     fs.FileMode
+	Raw      []byte
+	Document map[string]any
+}
+
+func readOpenCodeConfig(home string) (openCodeSettings, error) {
+	c := openCodeSettings{Path: openCodeConfigPath(home)}
+	if physical, err := filepath.EvalSymlinks(c.Path); err == nil {
+		c.Path = physical // edit a linked config where it lives
+	}
+	content, mode, err := readOwnedFile(c.Path)
+	if err != nil {
+		return c, err
+	}
+	c.Existed, c.Mode, c.Raw = content != "", mode, []byte(content)
+	if !c.Existed {
+		c.Raw = []byte("{}\n")
+		if _, err := os.Lstat(c.Path); errors.Is(err, fs.ErrNotExist) {
+			c.Mode = 0o600 // a config engine-sync creates; an empty one keeps its mode
+		} else if err != nil {
+			return c, fmt.Errorf("inspect OpenCode config %s: %w", c.Path, err)
+		}
+	}
+	if c.Document, err = jsonc.DecodeObject(c.Raw); err != nil {
+		return c, fmt.Errorf("parse OpenCode config %s: %w", c.Path, err)
+	}
+	return c, nil
+}
+
 func planInstructions(home, instruction string, wanted bool) (instructionPlan, error) {
 	plan := instructionPlan{Config: openCodeConfigPath(home)}
 	receipt := instructionReceiptPath(home)
@@ -100,27 +134,13 @@ func planInstructions(home, instruction string, wanted bool) (instructionPlan, e
 			return plan, fmt.Errorf("parse OpenCode instruction receipt %s: %w", receipt, err)
 		}
 	}
-	if physical, err := filepath.EvalSymlinks(plan.Config); err == nil {
-		plan.Config = physical // edit a linked config where it lives
-	}
-	content, mode, err := readOwnedFile(plan.Config)
+	config, err := readOpenCodeConfig(home)
+	plan.Config = config.Path
 	if err != nil {
 		return plan, err
 	}
-	plan.Existed, plan.Mode, plan.Raw = content != "", mode, []byte(content)
-	if !plan.Existed {
-		plan.Raw = []byte("{}\n")
-		if _, err := os.Lstat(plan.Config); errors.Is(err, fs.ErrNotExist) {
-			plan.Mode = 0o600 // a config engine-sync creates; an empty one keeps its mode
-		} else if err != nil {
-			return plan, fmt.Errorf("inspect OpenCode config %s: %w", plan.Config, err)
-		}
-	}
-	document, err := jsonc.DecodeObject(plan.Raw)
-	if err != nil {
-		return plan, fmt.Errorf("parse OpenCode config %s: %w", plan.Config, err)
-	}
-	if plan.Entries, err = instructionEntries(document, plan.Config); err != nil {
+	plan.Existed, plan.Mode, plan.Raw = config.Existed, config.Mode, config.Raw
+	if plan.Entries, err = instructionEntries(config.Document, plan.Config); err != nil {
 		return plan, err
 	}
 	owns := plan.Owned.Instruction != ""

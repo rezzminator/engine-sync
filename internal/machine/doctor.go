@@ -194,6 +194,7 @@ func agentRows(options DoctorOptions) []Row {
 			stale[state.Path] = true
 		}
 	}
+	rows = append(rows, agentFitRows(options, *cfg)...)
 	plan := RunMachine(Options{Config: options.Config, Home: options.Home, SourceRepo: options.SourceRepo, ClaudeConfigDirs: options.ClaudeConfigDirs, CodexHomes: options.CodexHomes, Plan: true, skipRules: true})
 	for _, event := range plan.Events {
 		if (event.Verb == VerbChange || event.Verb == VerbRetire || event.Verb == VerbConflict) && !namesStale(event.Message, stale) {

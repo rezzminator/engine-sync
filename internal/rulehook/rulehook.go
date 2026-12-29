@@ -68,7 +68,7 @@ func Answer(args []string, stdin io.Reader, stdout, stderr io.Writer, get paths.
 	}
 	if args[0] != "claude" {
 		request.Transform = func(rule source.Rule, owner string) (string, error) {
-			return compiledBody(rule, owner, home, request.ClaudeDir)
+			return compiledBody(get, rule, owner, home, request.ClaudeDir)
 		}
 	}
 	if _, err := io.WriteString(stdout, request.Handle(stdin)); err != nil {
@@ -84,14 +84,26 @@ func install(get paths.Env, home, claudeDir string) ruleproof.Install {
 // an always-on rule's: command and model names in their spelling.
 // shortcut: a nested project's rule gets the commands and policy of its own
 // nearest project root alone, until such a rule names a parent's command.
-func compiledBody(rule source.Rule, owner, home, claudeDir string) (string, error) {
+func compiledBody(get paths.Env, rule source.Rule, owner, home, claudeDir string) (string, error) {
 	var transform func(body, source string) string
 	if owner == "" {
 		policy, err := config.LoadConfigLayers("", home)
 		if err != nil {
 			return "", err
 		}
-		if transform, _, err = machine.GlobalRuleTransform(home, claudeDir, policy); err != nil {
+		// `global` resolves a plugin's agents across every targeted config dir,
+		// so the delivered body names them as its compiled rules do.
+		targets, _, err := config.LoadTargets(get, home)
+		if err != nil {
+			return "", err
+		}
+		dirs := []string{claudeDir}
+		for _, dir := range targets.ClaudeConfigDirs {
+			if dir != claudeDir {
+				dirs = append(dirs, dir)
+			}
+		}
+		if transform, _, err = machine.GlobalRuleTransform(home, dirs, policy); err != nil {
 			return "", err
 		}
 	} else {

@@ -16,7 +16,7 @@ func TestOpenCodeAgentWithoutMCPToolsDeniesEveryKnownServer(t *testing.T) {
 	writeOpenCodeFixture(
 		t,
 		agent,
-		"---\ndescription: Reader role.\ntools:\n  - Read\n  - Grep\n  - NotebookEdit\n---\nRead.\n",
+		"---\ndescription: Reader role.\ntools:\n  - Read\n  - Grep\n  - Teleport\n---\nRead.\n",
 	)
 	writeOpenCodeFixture(
 		t,
@@ -37,7 +37,7 @@ func TestOpenCodeAgentWithoutMCPToolsDeniesEveryKnownServer(t *testing.T) {
 		strings.Contains(string(compiled), "  grep: false\n") {
 		t.Fatalf("agent without MCP tools did not deny every known server: %s", compiled)
 	}
-	want := "unmapped Claude tool NotebookEdit in " + agent + " — no OpenCode equivalent; it stays denied"
+	want := "unmapped Claude tool Teleport in " + agent + " — no OpenCode equivalent; it stays denied"
 	if !containsProblem(result.Warnings, want) {
 		t.Fatalf("warnings = %q, want %q", result.Warnings, want)
 	}

@@ -196,3 +196,62 @@ func TestAutoUpdateFailureStaysOffTheScreenWhenTheLogFails(t *testing.T) {
 		t.Fatalf("stderr = %q, want nothing on screen even when the log cannot be written", got)
 	}
 }
+
+// The settings file is every plugin's and Claude Code's: a write never carries what was
+// read before another writer's change, and never replaces what is not an object.
+func TestAutoUpdateBesideAnotherWriter(t *testing.T) {
+	const added = "{\n  \"extraKnownMarketplaces\": {\n    \"pro\": {\n      \"autoUpdate\": true,\n      \"source\": {\n        \"repo\": \"o/r\",\n        \"source\": \"github\"\n      }\n    }\n  },\n  \"theme\": \"dark\"\n}\n"
+	for _, tc := range []struct {
+		name      string
+		settings  string // settings.json before; "" a link to a file that does not exist yet
+		change    string // written by another writer right after the first read
+		want      string
+		wantStamp bool
+	}{
+		{name: "a change after the read is kept", settings: `{}`, change: `{"theme":"dark"}`, want: added, wantStamp: true},
+		{name: "a dangling link stays a link", want: strings.Replace(added, ",\n  \"theme\": \"dark\"", "", 1), wantStamp: true},
+		{name: "null settings", settings: `null`, want: `null`},
+		{name: "env that is no object", settings: `{"autoUpdates":false,"env":"A=b"}`, want: `{"autoUpdates":false,"env":"A=b"}`},
+		{name: "marketplaces that are no object", settings: `{"extraKnownMarketplaces":[]}`, want: `{"extraKnownMarketplaces":[]}`},
+		{name: "an entry that is no object", settings: `{"extraKnownMarketplaces":{"pro":"off"}}`, want: `{"extraKnownMarketplaces":{"pro":"off"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config, home := testjail.Scratch(t), filepath.Join(testjail.Scratch(t), "state")
+			writeState(t, filepath.Join(config, "plugins", "installed_plugins.json"), `{"plugins":{"engine-sync@pro":[{}]}}`)
+			writeState(t, filepath.Join(config, "plugins", "known_marketplaces.json"), `{"pro":{"source":{"source":"github","repo":"o/r"}}}`)
+			settingsPath := filepath.Join(config, "settings.json")
+			if tc.settings != "" {
+				writeState(t, settingsPath, tc.settings)
+			} else if err := os.Symlink(filepath.Join(testjail.Scratch(t), "real.json"), settingsPath); err != nil {
+				t.Fatal(err)
+			}
+			if tc.change != "" {
+				previous, changed := readSettingsFile, false
+				readSettingsFile = func(path string) ([]byte, error) {
+					content, err := previous(path)
+					if !changed && path == settingsPath {
+						changed = true
+						writeState(t, settingsPath, tc.change)
+					}
+					return content, err
+				}
+				t.Cleanup(func() { readSettingsFile = previous })
+			}
+			getenv := env(map[string]string{"CLAUDE_CONFIG_DIR": config, "HOME": testjail.Scratch(t), "PLUGIN_LOG_DIR": testjail.Scratch(t), "ENGINE_SYNC_STATE": home})
+			AutoUpdate(getenv, home)
+			got, err := os.ReadFile(settingsPath)
+			if err != nil || string(got) != tc.want {
+				t.Fatalf("%s = %q (%v), want %q", settingsPath, got, err, tc.want)
+			}
+			if info, err := os.Lstat(settingsPath); err != nil || (info.Mode()&os.ModeSymlink != 0) != (tc.settings == "") {
+				t.Fatalf("%s: link lost or made (%v)", settingsPath, err)
+			}
+			if _, err := os.Stat(stampFor(home, config)); (err == nil) != tc.wantStamp {
+				t.Fatalf("stamp exists = %v, want %v", err == nil, tc.wantStamp)
+			}
+			if _, err := os.Stat(settingsPath + ".autoupdate-lock"); !os.IsNotExist(err) {
+				t.Fatalf("the lock of %s is left (%v)", settingsPath, err)
+			}
+		})
+	}
+}

@@ -98,8 +98,8 @@ func loadPluginRecords(dir string) pluginRecords {
 }
 
 // enabled lists the sorted "{plugin}@{marketplace}" keys of
-// settings.json's enabledPlugins whose plugin part is plugin and whose value
-// is true.
+// settings.json's enabledPlugins whose plugin part is plugin (any, when
+// empty) and whose value is true.
 func (r pluginRecords) enabled(plugin string) ([]string, error) {
 	if r.settingsErr != nil {
 		return nil, r.settingsErr
@@ -114,7 +114,7 @@ func (r pluginRecords) enabled(plugin string) ([]string, error) {
 	for key, value := range enabled {
 		name, _, found := strings.Cut(key, "@")
 		var on bool
-		if found && name == plugin && json.Unmarshal(value, &on) == nil && on {
+		if found && (plugin == "" || name == plugin) && json.Unmarshal(value, &on) == nil && on {
 			keys = append(keys, key)
 		}
 	}

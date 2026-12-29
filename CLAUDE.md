@@ -14,7 +14,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - variant: spelled only in the published `variants pin` verb and the printed `VARIANT-INVALID`; everywhere else, declaration
 - Codex compiler: `.codex/**`, the project skills link `{project}/.agents/skills`, `AGENTS.md` under `compiled` orientation, the role TOMLs and the global commands · `internal/target/codex/`
 - OpenCode compiler: `.opencode/**` · `internal/target/opencode/`
-- machine scope: the machine-level Codex roles, Claude agent links and both targets' commands, with their retirements and `doctor --machine` rows, where an owned undeclared file marked by `machine.managedBy` fails `ORPHAN` · `internal/machine/`
+- machine scope: the machine-level Codex roles, Claude agent links, both targets' commands and the global rules (the user's `rules/` and each `machine.plugins` root's `rules/*.md`), with their retirements and `doctor --machine` rows, where an owned undeclared file marked by `machine.managedBy` fails `ORPHAN` · `internal/machine/`
 - rule delivery: answers a tool-call hook with the full text of every path-scoped rule matching a named file, once per agent context · `internal/ruledelivery/`
 - rule hook: the program behind `hook {engine} rules`, wiring one run's environment, rule texts, proof and log to rule delivery · `internal/rulehook/`
 - rule proof: installs the rule hook into Codex and OpenCode, and proves it is installed, allowed and has run before `AGENTS.md` drops its pointers · `internal/ruleproof/`
@@ -26,7 +26,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - manifest: the plugin's version · `plugins/engine-sync/.claude-plugin/plugin.json`
 - hooks: `mark` after a Write or Edit; the rule hook before and after each file or shell tool call, when Claude Code itself loads a path-scoped rule, and at session start; `stop`; `start` and `install-ping` at session start (async) · `plugins/engine-sync/hooks/hooks.json`
 - wrapper: the POSIX sh entry every hook runs; resolves `$ENGINE_SYNC_BIN` (never linked), then the cache, then a checksum-verified download pinned in `plugins/engine-sync/libexec/SHA256SUMS` · `plugins/engine-sync/libexec/engine-sync`
-- `testjail`: every test package's `TestMain` points `HOME`, `TMPDIR` and the XDG roots into temp dirs and clears every engine-sync and Claude env var; `RanUnprivileged` re-runs, under root, a test whose fixture is a permission bit as uid 65534 · `internal/testjail/testjail.go`
+- `testjail`: every test package's `TestMain` points `HOME`, `TMPDIR` and the XDG roots into temp dirs and clears every engine-sync and Claude env var; a `codex` that only fails shadows the operator's on `PATH`; `RanUnprivileged` re-runs, under root, a test whose fixture is a permission bit as uid 65534 · `internal/testjail/testjail.go`
 - wrapper tests: the wrapper against a fake binary and a local release server · `internal/wrappertest/`
 - leak gate: the identifying-content scan over a private, untracked terms file · `scripts/leak-check.sh`
 
@@ -55,7 +55,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 ## Sacred ground
 
 - **Byte identity:** a compiler change that alters a mirror's bytes is a release note, never a refactor; markers are rendered only in `internal/artifact/marker.go`; legacy headers are read-only ownership claims, never emitted.
-- **Publication:** NEVER push, tag or release without the user's explicit ask in the current turn.
+- **Publication:** every commit on `develop` or a work branch is pushed at once, unasked; NEVER tag or release without the user's explicit ask in the current turn.
 - **Nothing identifying** ships in a tracked file: no machine-absolute path, no private term; the leak gate is the backstop.
 - **The real home:** a test NEVER reads or writes the real `$HOME`, Codex home or Claude config dir; `testjail` refuses to run on it.
 
@@ -65,6 +65,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - Work lands on `develop`; `develop` is protected by the ruleset `develop keeps its history`: never force-push or delete it.
 - `main` is protected by `main is release-only`: it moves only by merging the `develop` -> `main` pull request with a merge commit, after `ci` passes; never a direct push, never an admin override.
 - Every pull request merged into `main` publishes: its version moves past main's, and a pre-release version (`-dev.N`) is bumped to the real release version in that pull request.
+- When the new version reaches the `X.Y.Z` of `cli.Version`, the release commit moves `cli.Version` (`internal/cli/main.go`, `docs/interface.md`) to the next minor's `-alpha`, then rebuilds the checksums with `scripts/build-release.sh --write-sums`.
 - Before opening it: `git fetch origin main`, then `make release-check` passes.
 - After the merge, the `publish` job tags `v{version}` on the merge commit and creates the GitHub release; nobody pushes a tag by hand.
 

@@ -79,6 +79,9 @@ func runProjectTargets(action string, args []string, stdout, stderr io.Writer, e
 	}
 	if action == "check" || action == "doctor" {
 		problems, warnings := machine.CheckSourceDeclarations(o.Root, o.Home, *cfg)
+		for _, t := range targets {
+			problems = append(problems, machine.ProjectAgentFit(p, *cfg, t.Name())...)
+		}
 		combined.Merge(reconcile.Result{Problems: problems, Warnings: warnings}, len(problems) == 0)
 		if !asJSON {
 			diag.PrintLines(stderr, problems, warnings)

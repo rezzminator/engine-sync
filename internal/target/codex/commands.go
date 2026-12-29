@@ -34,6 +34,33 @@ func discoverCommandRosterIn(sourceRoot string, exclusions []string, result *Res
 	return roster
 }
 
+// machineCommandRoster maps every command id a machine text may name, the
+// commands under sourceRoot and each listed plugin's commands and skills, to
+// its Codex name.
+func machineCommandRoster(sourceRoot string, result *Result) map[string]string {
+	roster := map[string]string{}
+	if sourceRoot != "" {
+		roster = discoverCommandRosterIn(sourceRoot, nil, result)
+	}
+	if result.Source == nil {
+		return roster
+	}
+	// A plugin that could not be read keeps every "/{plugin}:…" on its
+	// flattened twin name (rewrite.CommandsIn's prefix key).
+	for _, failure := range result.Source.PluginFailures {
+		roster[failure.Plugin+":"] = "$" + claudesource.PluginTwinName(failure.Plugin, "")
+	}
+	for _, plugin := range result.Source.Plugins {
+		for _, entry := range plugin.Commands {
+			roster[claudesource.CommandName(entry.Rel)] = "$" + flatName(filepath.ToSlash(entry.Rel))
+		}
+		for _, skill := range plugin.Skills {
+			roster[claudesource.CommandName(skill.Rel)] = "$" + flatName(filepath.ToSlash(skill.Rel))
+		}
+	}
+	return roster
+}
+
 func discoverMarkdown(dir string, excludes []string, result *Result) []claudesource.Entry {
 	entries := result.Source.Markdown(dir, excludes, codexReporter(result))
 	out := make([]claudesource.Entry, 0, len(entries))
@@ -146,26 +173,11 @@ func compileInstalledGlobalCommands(
 	if result.Source != nil && result.Source.SourceCommandDir != "" {
 		sourceRoot = result.Source.SourceCommandDir
 	}
-	roster := discoverCommandRosterIn(sourceRoot, nil, result)
+	roster := machineCommandRoster(sourceRoot, result)
 	var plugins []claudesource.Plugin
 	var agents map[string]string
 	if result.Source != nil {
 		plugins, agents = result.Source.Plugins, result.Source.AgentRoster
-	}
-	if result.Source != nil {
-		// A plugin that could not be read keeps every "/{plugin}:…" on its
-		// flattened twin name (rewrite.CommandsIn's prefix key).
-		for _, failure := range result.Source.PluginFailures {
-			roster[failure.Plugin+":"] = "$" + claudesource.PluginTwinName(failure.Plugin, "")
-		}
-	}
-	for _, plugin := range plugins {
-		for _, entry := range plugin.Commands {
-			roster[claudesource.CommandName(entry.Rel)] = "$" + flatName(filepath.ToSlash(entry.Rel))
-		}
-		for _, skill := range plugin.Skills {
-			roster[claudesource.CommandName(skill.Rel)] = "$" + flatName(filepath.ToSlash(skill.Rel))
-		}
 	}
 	transform := TransformOptions{Review: cfg.Review, ModelMap: cfg.ModelMap, Commands: roster, Source: result.Source, RetiredFiles: policy.Machine.RetiredFiles, Rewrites: policy.Rewrites, ManagedBy: policy.Machine.ManagedBy, Agents: agents}
 	compileGlobalCommands(outputHome, sourceHome, outputHome, cfg, transform, add, problem, warn, result)

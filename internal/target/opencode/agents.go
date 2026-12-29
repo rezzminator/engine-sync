@@ -3,6 +3,7 @@ package opencode
 import (
 	"github.com/rezzminator/engine-sync/internal/artifact"
 	"github.com/rezzminator/engine-sync/internal/config"
+	"github.com/rezzminator/engine-sync/internal/enginetools"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	"github.com/rezzminator/engine-sync/internal/reconcile"
 	"github.com/rezzminator/engine-sync/internal/rewrite"
@@ -48,6 +49,7 @@ func compileOpenCodeAgents(
 	seen := map[string]claudesource.Entry{}
 	var kept []string
 	knownServers := knownMCPServers(model, root, policy.MCP)
+	roster = policy.WithPluginCommands(roster, "/")
 	for _, project := range projects {
 		for _, entry := range discoverOpenCodeAgents(filepath.Join(root, project, ".claude", "agents"), problem, dangling, model) {
 			name, register, err := claudesource.RoleName(claudesource.DeclaredName(model, entry.Path), project, policy.Codex)
@@ -120,7 +122,7 @@ func compileOpenCodeAgent(
 	}
 	renderOpenCodeAgent(openCodeAgentSpec{
 		Name: name, Path: path, Marker: filepath.ToSlash(rel), Preamble: preamble,
-		Output: filepath.Join(root, ".opencode", "agent", name+".md"),
+		Output: filepath.Join(root, ".opencode", "agent", name+".md"), Agents: policy.PluginAgents(),
 	}, front, body, roster, modelMap, knownServers, policy.Rewrites, add, skip, warn, policy)
 }
 
@@ -211,10 +213,11 @@ func renderOpenCodeAgent(
 		}
 		content += toolsBlock
 	}
+	note := enginetools.Note(ctx.Engine, front.Fields["tools"], front.Fields["skills"], policy.MCP)
 	if settings.Permission != nil {
 		content += renderAgentPermission(*settings.Permission)
 	}
-	content += "---\n" + spec.Preamble + chain.Apply(strings.TrimSpace(body), ctx) + "\n"
+	content += "---\n" + spec.Preamble + chain.Apply(strings.TrimSpace(body), ctx) + note + "\n"
 	add(artifact.Artifact{Path: spec.Output, Content: []byte(content), NativeMode: mode, Source: spec.Path, Syntax: artifact.YAMLFront})
 }
 

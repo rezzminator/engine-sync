@@ -35,10 +35,10 @@ func skipBrokenAgents(model source.Project, cfg *config.Config) source.Project {
 	return model
 }
 
-// agentProblems renders one agent alone for both engines and returns every
-// error its Codex role or OpenCode agent reports.
+// agentProblems renders one agent alone for both engines: the first error of
+// its Codex role, else every error its OpenCode agent reports.
 func agentProblems(model source.Project, agent source.Agent, cfg *config.Config) []string {
-	_, content, err := codex.RenderMachineAgent(agent, model.AgentSourceDir, model.AgentRoster, *cfg)
+	_, content, err := codex.RenderMachineAgent(agent, model.AgentSourceDir, codex.MachineRosters(&model), *cfg)
 	if err != nil {
 		return []string{err.Error()}
 	}

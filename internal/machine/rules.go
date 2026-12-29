@@ -21,14 +21,16 @@ import (
 
 // globalRulesBudget is the always-on set's size past which doctor warns: every
 // agent of every project pays it. 13 KiB holds the always-on rules plus the
-// read-on-match pointers an engine with no proven hook gets.
+// read-on-match pointers: a plugin's path-scoped rules on every engine, the
+// user's where the hook is not proven.
 const globalRulesBudget = 13 << 10
 
 // openCodeInstructionsKey is the global OpenCode config's array of extra
 // instruction files.
 const openCodeInstructionsKey = "instructions"
 
-// globalRules is the always-on set of one Claude rules directory, compiled.
+// globalRules is the always-on set of one Claude rules directory and of the
+// listed plugins' rules folders, compiled.
 type globalRules struct {
 	Dir   string
 	Label string // the directory as the compiled text names it
@@ -49,36 +51,78 @@ func instructionReceiptPath(home string) string {
 	return filepath.Join(paths.EngineSyncState(paths.Getenv, home), "opencode-instructions.json")
 }
 
-// loadGlobalRules reads every rule under {claudeDir}/rules. An absent
-// directory holds no rules; one that cannot be read is an error, never an
-// empty set. A rule that cannot be read is a RULE-UNREADABLE row, skipped as
-// a rule that does not parse is, and every other rule still compiles.
-func loadGlobalRules(home, claudeDir string, policy config.Config) (globalRules, error) {
+// loadGlobalRules reads every rule under {configDirs[0]}/rules, then each
+// machine.plugins root's rules/*.md, the root resolved across configDirs. An
+// absent directory holds no rules; one that cannot be read, or a plugin whose
+// root cannot be looked up, is an error, never an empty set. A rule that
+// cannot be read is a RULE-UNREADABLE row, skipped as a rule that does not
+// parse is, and every other rule still compiles.
+func loadGlobalRules(home string, configDirs []string, policy config.Config) (globalRules, error) {
+	claudeDir := configDirs[0]
 	set := globalRules{Dir: filepath.Join(claudeDir, "rules")}
-	set.Label = set.Dir
-	if rel, err := filepath.Rel(home, set.Dir); err == nil && !strings.HasPrefix(rel, "..") {
-		set.Label = "~/" + filepath.ToSlash(rel)
-	}
+	set.Label = homeRelative(home, set.Dir)
 	rules, err := source.Rules(set.Dir, paths.ReadRegular)
 	if err != nil {
 		return globalRules{}, err
 	}
-	transform, warnings, err := GlobalRuleTransform(home, claudeDir, policy)
+	plugin, err := source.PluginRules(policy.Machine.Plugins, configDirs)
+	if err != nil {
+		return globalRules{}, err
+	}
+	for i := range plugin {
+		plugin[i].ReadAt, plugin[i].Unhooked = homeRelative(home, plugin[i].Path), true
+	}
+	transform, warnings, err := GlobalRuleTransform(home, configDirs, policy)
 	if err != nil {
 		return globalRules{}, err
 	}
 	set.Warnings = warnings
-	set.RuleSet = codex.CompileRules(rules, set.Label, transform)
+	set.RuleSet = codex.CompileRules(mergeRules(rules, plugin), set.Label, transform)
 	return set, nil
 }
 
+// homeRelative is path as compiled text names it: "~/…" below home.
+func homeRelative(home, path string) string {
+	if rel, err := filepath.Rel(home, path); err == nil && !strings.HasPrefix(rel, "..") {
+		return "~/" + filepath.ToSlash(rel)
+	}
+	return path
+}
+
+// mergeRules puts the plugin rules after the user's. A user rule that is the
+// same file as a plugin rule (a link to it) compiles once, as the plugin's;
+// the rule hook reads it from the user's folder, so it counts as hooked.
+func mergeRules(user, plugin []source.Rule) []source.Rule {
+	linked := map[int]bool{}
+	for i := range plugin {
+		info, err := os.Stat(plugin[i].Path)
+		if err != nil {
+			continue // its read already names it
+		}
+		for j, rule := range user {
+			if other, err := os.Stat(rule.Path); err == nil && os.SameFile(info, other) {
+				linked[j], plugin[i].Unhooked = true, false
+			}
+		}
+	}
+	var merged []source.Rule
+	for j, rule := range user {
+		if !linked[j] {
+			merged = append(merged, rule)
+		}
+	}
+	return append(merged, plugin...)
+}
+
 // GlobalRuleTransform is the transform a machine-global rule's body gets for
-// Codex and OpenCode; warnings name the command links its roster skipped.
-func GlobalRuleTransform(home, claudeDir string, policy config.Config) (transform func(body, source string) string, warnings []string, err error) {
+// Codex and OpenCode: the /commands of configDirs[0] and the plugin agents
+// resolved across configDirs; warnings name the command links its roster
+// skipped.
+func GlobalRuleTransform(home string, configDirs []string, policy config.Config) (transform func(body, source string) string, warnings []string, err error) {
 	// The plugin agent roster the agent and command twins use, so a rule names
 	// "flights:lander" by its Codex role "flights-lander" too.
-	roster := source.LoadMachineCommands(home, home, false, []string{claudeDir}, policy).AgentRoster
-	transform, problems, warnings := codex.RuleTransform(filepath.Join(claudeDir, "commands"), roster, policy)
+	roster := source.LoadMachineCommands(home, home, false, configDirs, policy).AgentRoster
+	transform, problems, warnings := codex.RuleTransform(filepath.Join(configDirs[0], "commands"), roster, policy)
 	if len(problems) != 0 {
 		return nil, nil, fmt.Errorf("read the /command roster for rules: %s", strings.Join(problems, "; "))
 	}
@@ -99,7 +143,7 @@ func (r *run) globalRules() error {
 	var set globalRules
 	if !r.options.Uninstall {
 		var err error
-		if set, err = loadGlobalRules(r.options.Home, r.rulesClaudeDir(), r.policy); err != nil {
+		if set, err = loadGlobalRules(r.options.Home, r.claudeConfigDirs(), r.policy); err != nil {
 			return fmt.Errorf("global rules: %w", err)
 		}
 		for _, broken := range set.Broken {
@@ -232,7 +276,11 @@ func rulesRows(options DoctorOptions) []Row {
 	} else if options.ClaudeConfigDir != "" {
 		claudeDir = options.ClaudeConfigDir
 	}
-	set, err := loadGlobalRules(options.Home, claudeDir, *cfg)
+	configDirs := options.ClaudeConfigDirs
+	if len(configDirs) == 0 {
+		configDirs = []string{claudeDir}
+	}
+	set, err := loadGlobalRules(options.Home, configDirs, *cfg)
 	if err != nil {
 		return []Row{{Level: LevelFail, Message: "global-rules ERROR " + err.Error() + " — no rule compiled or checked"}}
 	}
@@ -245,6 +293,9 @@ func rulesRows(options DoctorOptions) []Row {
 	}
 	for _, scoped := range set.Scoped {
 		rows = append(rows, Row{Level: LevelOK, Message: "global-rules PATH-SCOPED " + scoped + ` delivered to Codex and OpenCode by the rule hook where its HOOK row says so, as a read-on-match pointer elsewhere`})
+	}
+	for _, pointed := range set.Pointed {
+		rows = append(rows, Row{Level: LevelOK, Message: "global-rules PATH-SCOPED " + pointed + " delivered to Codex and OpenCode as a read-on-match pointer: the rule hook reads no plugin rule"})
 	}
 	for _, targeted := range set.Targeted {
 		rows = append(rows, Row{Level: LevelOK, Message: "global-rules VISIBLE-TO " + targeted + ` delivered to every Codex and OpenCode loop note="visible-to narrows a rule on Claude Code only; Codex and OpenCode have no per-loop delivery"`})

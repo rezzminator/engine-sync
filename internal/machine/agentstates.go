@@ -398,7 +398,7 @@ func (r *run) retireOwnedEntries(dir, reason string) error {
 // machineOptions is what every machine-agent load of cfg passes
 // source.LoadMachine.
 func machineOptions(cfg *config.Config, claudeConfigDirs []string) source.MachineOptions {
-	return source.MachineOptions{MarkerDir: cfg.Machine.AgentMarkerDir, ClaudeConfigDirs: claudeConfigDirs, Plugins: cfg.Machine.Plugins}
+	return source.MachineOptions{MarkerDir: cfg.Machine.AgentMarkerDir, ClaudeConfigDirs: claudeConfigDirs, Plugins: cfg.Machine.Plugins, CommandDir: filepath.Join(cfg.ClaudeConfigDir, "commands")}
 }
 
 // claudeDirs is the Claude config dirs of dirs owed a registry link to the
