@@ -2,7 +2,7 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
-## [Unreleased]
+## [0.14.0] — 2026-12-29
 
 ### Added
 
@@ -21,6 +21,7 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 - The check no longer calls a Codex hook untrusted when Codex trusts it, which could stay for good after the hook's entries changed and changed back. Where engine-sync doubts the trust it now asks Codex (`codex app-server`), and when Codex cannot answer it says the trust could not be confirmed. A relative or empty `PATH` entry no longer counts when a program is looked for (`codex`, and `opencode`).
 - On OpenCode, an agent granted `Write` but not `Edit` can save files again: the `edit: false` it carried denied writing too. An agent granted `Agent` can spawn from inside another agent, and `SendMessage` no longer grants spawning.
 - A machine agent's text calls commands by their Codex and OpenCode names (`/kit:guide` becomes `$kit-guide` or `/kit-guide`), and a project agent's text names the agents and commands of `machine.plugins` the same way. Both kept the Claude Code spelling.
+- OpenCode plugin files count as the MCP servers they provide.
 
 ## [0.13.0] — 2026-12-24
 
