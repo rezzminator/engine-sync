@@ -156,3 +156,46 @@ func TestRunAdoptingKeepsAFileTheMoveRefuses(t *testing.T) {
 		t.Fatalf("warnings = %#v, want first %q; problems = %#v, want [%q]; %s = %q", got.Warnings, wantWarning, got.Problems, wantProblem, path, adoptRead(t, path))
 	}
 }
+
+func TestWriteReceiptProvesOnlyARegularFileOutput(t *testing.T) {
+	dir := testjail.Scratch(t)
+	path := filepath.Join(dir, "copy")
+	seed := artifact.Artifact{Path: path, Content: []byte("written\n"), Source: filepath.Join(dir, "source")}
+	built := reconcile.Run([]artifact.Artifact{seed}, reconcile.Build, []artifact.Root{{Path: path, ValidateOnly: true}})
+	if len(built.Problems) != 0 || built.Wrote != 1 {
+		t.Fatalf("seed problems=%q wrote=%d", built.Problems, built.Wrote)
+	}
+	owns := func(string) (bool, error) { return false, nil }
+	file := artifact.Artifact{Path: path, Content: []byte("next\n"), Source: filepath.Join(dir, "source")}
+
+	adoptions, err := reconcile.Adoptable([]artifact.Artifact{file}, owns, dir, filepath.Join(dir, "adopted"))
+	if err != nil || len(adoptions) != 0 {
+		t.Fatalf("a receipt-proven file was offered for adoption: %d err=%v", len(adoptions), err)
+	}
+
+	link := reconcile.Result{}
+	reconcile.LinkArtifact(&link, artifact.Artifact{Path: path, Kind: artifact.Link, Target: filepath.Join(dir, "source")}, reconcile.Build, owns)
+	want := "CONFLICT " + path + " — exists without a generated marker; not touching it"
+	if len(link.Problems) != 1 || link.Problems[0] != want || link.Wrote != 0 {
+		t.Fatalf("link over a written file: problems=%q wrote=%d, want %q", link.Problems, link.Wrote, want)
+	}
+
+	// A link standing at the path is not the file that was written, whatever it
+	// points to.
+	elsewhere := filepath.Join(dir, "elsewhere")
+	if err := os.WriteFile(elsewhere, []byte("written\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, path); err != nil {
+		t.Fatal(err)
+	}
+	over := reconcile.Result{}
+	reconcile.FileArtifact(&over, file, reconcile.Build, owns)
+	refusal := "CONFLICT " + path + " — differs from " + file.Source + " and engine-sync cannot prove it wrote it; preserved; move it aside before rebuilding"
+	if len(over.Problems) != 1 || over.Problems[0] != refusal || over.Wrote != 0 {
+		t.Fatalf("file over a link: problems=%q wrote=%d, want %q", over.Problems, over.Wrote, refusal)
+	}
+}

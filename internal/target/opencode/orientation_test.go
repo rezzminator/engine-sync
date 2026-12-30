@@ -133,3 +133,63 @@ func TestOpenCodeNativeOrientationChecksNoAGENTS(t *testing.T) {
 		t.Fatalf("clerk preamble = %q, %v; want it to name CLAUDE.md", preamble, err)
 	}
 }
+
+func TestOpenCodeMirrorCopyEngineSyncWroteFollowsItsSource(t *testing.T) {
+	root, home := testjail.Scratch(t), testjail.Scratch(t)
+	writeOpenCodeFixture(t, filepath.Join(root, ".claude", "engine-sync.json"), `{"version":1,"opencode":{"modelMap":{"sonnet":"openai/gpt-6.1-sol-fast"},"mirrorFiles":["SECURITY.md"]}}`)
+	source := filepath.Join(root, "SECURITY.md")
+	writeOpenCodeFixture(t, source, "the first policy\n")
+	copyPath := filepath.Join(root, ".opencode", "SECURITY.md")
+	build := func(mode Mode) Result {
+		t.Helper()
+		result, err := Compile(Options{Root: root, Home: home, Mode: mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if result := build(ModeBuild); !result.OK {
+		t.Fatalf("seed problems=%q", result.Problems)
+	}
+
+	writeOpenCodeFixture(t, source, "the second policy\n")
+	stale := []string{"STALE " + copyPath}
+	result := build(ModeCheck)
+	if result.OK || !reflect.DeepEqual(result.Problems, stale) || !reflect.DeepEqual(result.Rebuildable, stale) {
+		t.Fatalf("check problems=%q rebuildable=%q, want %q", result.Problems, result.Rebuildable, stale)
+	}
+	result = build(ModeBuild)
+	if !result.OK || containsProblem(result.Warnings, "direct edits are discarded") {
+		t.Fatalf("build problems=%q warnings=%q, want no problem and no discard warning", result.Problems, result.Warnings)
+	}
+	if got, err := os.ReadFile(copyPath); err != nil || string(got) != "the second policy\n" {
+		t.Fatalf("copy=%q err=%v", got, err)
+	}
+
+	writeOpenCodeFixture(t, copyPath, "edited by hand\n")
+	writeOpenCodeFixture(t, source, "the third policy\n")
+	result = build(ModeBuild)
+	want := "CONFLICT " + copyPath + " — differs from " + source +
+		" and engine-sync cannot prove it wrote it; preserved; move it aside before rebuilding"
+	if result.OK || !reflect.DeepEqual(result.Problems, []string{want}) {
+		t.Fatalf("hand-edited problems=%q, want %q", result.Problems, want)
+	}
+	if got, err := os.ReadFile(copyPath); err != nil || string(got) != "edited by hand\n" {
+		t.Fatalf("hand-edited copy=%q err=%v", got, err)
+	}
+
+	// A copy made by hand that happens to match its source is not one
+	// engine-sync wrote: finding it right records nothing.
+	writeOpenCodeFixture(t, copyPath, "the third policy\n")
+	if result = build(ModeBuild); !result.OK {
+		t.Fatalf("matching hand copy problems=%q", result.Problems)
+	}
+	writeOpenCodeFixture(t, source, "the fourth policy\n")
+	result = build(ModeBuild)
+	if result.OK || !reflect.DeepEqual(result.Problems, []string{want}) {
+		t.Fatalf("matching hand copy problems=%q, want %q", result.Problems, want)
+	}
+	if got, err := os.ReadFile(copyPath); err != nil || string(got) != "the third policy\n" {
+		t.Fatalf("matching hand copy=%q err=%v", got, err)
+	}
+}

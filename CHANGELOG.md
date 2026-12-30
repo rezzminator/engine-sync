@@ -2,6 +2,12 @@
 
 Every release of engine-sync. Versions follow [semantic versioning](https://semver.org); each release is the `main` commit tagged `v<version>`, with a GitHub release carrying the section below and the four platform binaries.
 
+## [Unreleased]
+
+### Fixed
+
+- A file without a marker that engine-sync wrote itself, such as a `mirrorFiles` copy, follows its source again: after a source edit `build` no longer refuses it with `CONFLICT`. Edited by hand, or with no write receipt, it is still preserved.
+
 ## [0.14.0] — 2026-12-29
 
 ### Added

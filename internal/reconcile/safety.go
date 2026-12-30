@@ -87,6 +87,18 @@ func recordWrite(path string, content []byte) error {
 	return atomicfile.Write(p, []byte(digest(content)), 0600)
 }
 
+// stillAsWritten reports whether path is a regular file, not a link to one,
+// that still holds what engine-sync last wrote there. A file that cannot be
+// read answers no, so it is preserved.
+func stillAsWritten(path string) bool {
+	info, e := os.Lstat(path)
+	if e != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	raw, e := paths.ReadRegular(path)
+	return e == nil && wroteContent(path, raw)
+}
+
 // wroteContent reports whether content is byte-for-byte what engine-sync last
 // wrote at path. An absent, unreadable or unparsable receipt answers no.
 func wroteContent(path string, content []byte) bool {

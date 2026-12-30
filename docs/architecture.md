@@ -36,7 +36,7 @@ Project roots are physical paths. Discovery stops at the nearest configured mark
 
 ## Ownership and concurrency
 
-`artifact.Marker` renders every comment wrapper and rebuild hint. `artifact.Claims` recognizes complete current or historical producer headers in the ownership-header position. A partial phrase or a body quotation is not ownership. A link is owned only when its creation receipt matches its exact target; pointing into a source directory does not establish ownership.
+`artifact.Marker` renders every comment wrapper and rebuild hint. `artifact.Claims` recognizes complete current or historical producer headers in the ownership-header position. A partial phrase or a body quotation is not ownership. A regular file is also owned while its content matches the write receipt engine-sync recorded for it. A link is owned only when its creation receipt matches its exact target; pointing into a source directory does not establish ownership.
 
 Reconciliation preserves foreign files, roles, links and directory children. It removes only owned files or recorded links, then empty directories. Plan names the foreign children that build will preserve. Any failed ownership read is a finding. Concurrent scratch files are excluded from garbage collection. Desired nested roots and folded, NFC-normalized output names cannot overwrite each other; collisions name both producers.
 

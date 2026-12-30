@@ -200,13 +200,15 @@ func unreadableProblem(path string, err error) string {
 }
 
 // claimProblem is the problem that forbids touching an existing output, or
-// "" when engine-sync provably owns it.
+// "" when engine-sync provably owns it: by owns, or, for an output that is not
+// a link, by the write receipt of the regular file there (a verbatim copy
+// carries no marker).
 func claimProblem(output artifact.Artifact, owns func(string) (bool, error)) string {
 	claimable, err := owns(output.Path)
 	if err != nil {
 		return unreadableProblem(output.Path, err)
 	}
-	if claimable {
+	if claimable || (output.Kind != artifact.Link && stillAsWritten(output.Path)) {
 		return ""
 	}
 
@@ -253,9 +255,12 @@ func FileArtifact(result *Result, output artifact.Artifact, mode Mode, owns func
 	modeOnlyDrift := current == string(output.Content) && regular && haveMode != wantMode
 	if current == string(output.Content) && !modeOnlyDrift {
 		result.Unchanged++
-		// A build vouches for a file already right, so the next source edit's
-		// regeneration is told apart from a hand edit. Check and plan stay read-only.
-		if mode == Build && regular && output.Kind != artifact.Region && !wroteContent(output.Path, output.Content) {
+		// A build vouches for a marked file already right, so the next source
+		// edit's regeneration is told apart from a hand edit. An unmarked one gets
+		// no receipt here: a receipt makes it engine-sync's, and matching bytes do
+		// not prove it wrote them. Check and plan stay read-only.
+		if mode == Build && regular && output.Kind != artifact.Region && artifact.Claims(string(output.Content)) &&
+			!wroteContent(output.Path, output.Content) {
 			_ = recordWrite(output.Path, output.Content)
 		}
 		return
