@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,7 +78,7 @@ func invokeOpenCodeCLI(args []string, resolve func() (string, error), home strin
 		if !hasRoot {
 			root, err := resolve()
 			if err != nil {
-				if containsFlag(args, "--json") {
+				if slices.Contains(args, "--json") {
 					return diag.WriteJSON(out, errout, diag.Report{}, err)
 				}
 				fmt.Fprintln(errout, err)
@@ -85,7 +86,7 @@ func invokeOpenCodeCLI(args []string, resolve func() (string, error), home strin
 			}
 			args = append(args, root)
 		}
-		if !containsFlag(args, "--home") {
+		if !slices.Contains(args, "--home") {
 			args = append(args, "--home", home)
 		}
 	}

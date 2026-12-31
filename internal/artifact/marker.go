@@ -29,11 +29,13 @@ const DocFallbackEnd = "# END project_doc_fallback_filenames — generated"
 const RulesBegin = "<!-- BEGIN engine-sync rules — owned -->"
 const RulesEnd = "<!-- END engine-sync rules — owned -->"
 
-// buildSuffix and globalSuffix end a marker line with the command that
-// rewrites the file: build for a project mirror, global for a machine render.
+// buildSuffix, globalSuffix and ompClaudeSuffix end a marker line with the
+// command that rewrites the file: build for a project mirror, global for a
+// machine render, omp claude for a Claude agent made from an omp one.
 const (
-	buildSuffix  = " — edit the source, then run: engine-sync build"
-	globalSuffix = " — edit the source, then run: engine-sync global"
+	buildSuffix     = " — edit the source, then run: engine-sync build"
+	globalSuffix    = " — edit the source, then run: engine-sync global"
+	ompClaudeSuffix = " — edit the source, then run: engine-sync omp claude"
 )
 
 func Line(source string) string {
@@ -46,6 +48,24 @@ func Marker(syntax Syntax, source string) string {
 // GlobalMarker marks a machine-scope render, which engine-sync global writes.
 func GlobalMarker(syntax Syntax, source string) string {
 	return wrap(syntax, Prefix+source+globalSuffix)
+}
+
+// OmpClaudeMarker marks a Claude agent engine-sync omp claude writes.
+func OmpClaudeMarker(source string) string {
+	return wrap(YAMLFront, Prefix+source+ompClaudeSuffix)
+}
+
+// OmpClaudeSource is the source an agent file's OmpClaudeMarker names; a file
+// any other command generated has none.
+func OmpClaudeSource(text string) (string, bool) {
+	fence, rest, _ := strings.Cut(text, "\n")
+	line, _, _ := strings.Cut(rest, "\n")
+	named, generated := strings.CutPrefix(line, "# "+Prefix)
+	source, ours := strings.CutSuffix(named, ompClaudeSuffix)
+	if fence != "---" || !generated || !ours || strings.TrimSpace(source) == "" {
+		return "", false
+	}
+	return source, true
 }
 
 func wrap(syntax Syntax, line string) string {
@@ -74,11 +94,12 @@ func Claims(header string) bool {
 	first = strings.TrimPrefix(first, "// ")
 	if strings.HasPrefix(first, Prefix) {
 		rest := strings.TrimPrefix(first, Prefix)
-		source, ok := strings.CutSuffix(rest, buildSuffix)
-		if !ok {
-			source, ok = strings.CutSuffix(rest, globalSuffix)
+		for _, suffix := range []string{buildSuffix, globalSuffix, ompClaudeSuffix} {
+			if source, ok := strings.CutSuffix(rest, suffix); ok {
+				return strings.TrimSpace(source) != ""
+			}
 		}
-		return ok && strings.TrimSpace(source) != ""
+		return false
 	}
 	for _, marker := range Markers()[1:] {
 		tail, ok := strings.CutPrefix(first, marker)

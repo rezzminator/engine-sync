@@ -17,6 +17,7 @@ A caller execs the binary; it never imports implementation packages or writes co
 - [Project skills](#project-skills)
 - [Project hooks](#project-hooks)
 - [Machine targets](#machine-targets)
+- [omp agents](#omp-agents)
 - [Generated ownership](#generated-ownership)
 - [Claude hooks](#claude-hooks)
 - [Environment](#environment)
@@ -40,6 +41,7 @@ Every command exits `0` on pass, `1` on a finding or failure, `2` on usage error
 | `config` | `show`, `validate`, `schema`; effective settings, validation and schema. |
 | `global` | Machine roles, OpenCode agents and commands, global rules and the path-scoped rule hook of Codex and OpenCode; `--plan`, `--uninstall`, `--adopt`, `--capability NAME`, account flags. |
 | `variants` | `pin [name]…`; rewrite only the `pins:` block of source declarations or shared files (a shared file named by its path relative to the agents directory). |
+| `omp` | `claude --source DIR --output DIR --map FILE`; write the Claude Code form of agents written for omp; `--check` (§ omp agents). |
 | `hook` | `claude mark`, `stop`, `start`; `claude rules`, `codex rules`, `opencode rules` for path-scoped rules; hook protocol on stdin/stdout. |
 | `plugin-health` | The plugin's health check `plugins/engine-sync/libexec/doctor` runs: one `ok`, `WARN` or `FAIL` line per check; `--since RFC3339` (default 24 hours ago); writes nothing, downloads nothing; exit 0 once it ran, 2 on a usage fault. |
 | `version` | Print the binary version; `--version` is an alias. |
@@ -374,9 +376,44 @@ Every key is optional. `codexHomes` may be empty (no Codex home); a `targets` ob
 
 OpenCode agents take `engines.opencode.model` as an explicit model and `engines.opencode.mode` as `all`, `primary`, or `subagent`, and `engines.opencode.permission` as their permission; a malformed MCP tool in `tools` (not `mcp__{server}__{tool}`) stays denied, with a warning naming it. Codex settings affect only Codex. Native target validation checks the requested mode. Template `Source` is the project-relative source path.
 
+## omp agents
+
+`engine-sync omp claude --source DIR --output DIR --map FILE [--check]` turns agents written for omp (the oh-my-pi coding agent) into Claude Code agent files. Point `--output` at a plugin's `agents/`, and `machine.plugins` makes the Codex and OpenCode versions from there. omp is only ever a source: engine-sync compiles nothing for omp and refuses an output in an `.omp` folder.
+
+`--source` holds the agents, `*.md` directly in it (`README.md` aside), inside a git repository; `--output` receives one file of the same name each. Everything is converted before anything is written, so an error changes nothing. An output whose source is gone is removed. A file in the way that this command did not generate from this source is an error and stays as it is; any other file in the folder is ignored, also what another source folder rendered there.
+
+| omp frontmatter | Claude Code |
+| --- | --- |
+| `name` | The same, bare; it must be the kebab-case file name. |
+| `description` | Required; rewritten as the body is. |
+| `tools` | `read` `Read`, `write` `Write`, `edit` `Edit`, `grep` `Grep`, `glob` `Glob`, `bash` `Bash`, `web_search` `WebSearch`, `task` `Agent`; then the map's `tools`. Without the key both engines give every tool, so none is listed. |
+| `spawns` | Adds the `Agent` tool to the list. |
+| `model` | `sonnet`, `opus` or `haiku`. |
+| `thinking-level` | `effort`: `minimal` is `low`, and `low` to `max` keep their names. |
+| `hidden: true` | `visibility: {visible-to: {include: […]}}` with the agents whose `spawns` name this one; none is an error. omp ignores the key. |
+
+Any other key, tool, model or level is an error naming it.
+
+The map is a JSON file of the repository that holds the agents (`docs/omp-map.schema.json`; unknown and duplicate keys are errors):
+
+```json
+{
+  "version": 1,
+  "plugin": "library",
+  "tools": ["WebFetch"],
+  "text": [{ "from": "`fetch`", "to": "`WebFetch`", "agents": ["finder"] }]
+}
+```
+
+- `plugin`: the plugin that ships the agents. In descriptions and bodies every standalone mention of an agent of the folder becomes `{plugin}:{name}`, the form Claude Code spawns by and `machine.plugins` rewrites for Codex and OpenCode, so give agents names that are not everyday words. A spawn's `agent: "name"` becomes `subagent_type: "{plugin}:name"`; one naming an agent of `spawns` that the folder lacks is an error.
+- `tools`: Claude Code tools for every agent that lists its tools. omp gives extension tools to every agent unasked; Claude Code must list them.
+- `text`: literal replacements in descriptions and bodies, in order and before the names are rewritten; `agents` keeps one to those agents. An entry that matches in none of its agents is an error, so a map that no longer fits its source fails. Tool names in prose change only through the map.
+
+A run ends `OMP CLAUDE PASS wrote=… unchanged=… deleted=…`. `--check` writes nothing and prints one `FAIL stale|missing|extra|unmarked {file}` line per finding, or `OMP CLAUDE CHECK PASS`. Exits: `0` pass, `1` a finding or an error, also in the map, `2` a usage error, `75` when another engine-sync run holds the output folder.
+
 ## Generated ownership
 
-Current markers are rendered by `internal/artifact/marker.go`: `Generated by engine-sync from {source} — edit the source, then run: engine-sync build`, and `… then run: engine-sync global` on a machine render — a rendered declaration, a Codex global role and an OpenCode machine agent. Markdown uses an HTML comment, TOML and YAML frontmatter use `#`, and JSONC uses `//`. Global rules use the owned `AGENTS.md` fence of § Global rules. A project's `AGENTS.md` is owned only under `"orientation": "compiled"`. Three project things are owned beyond files with a header: the fenced `project_doc_fallback_filenames` region at the top of `.codex/config.toml` (native orientation), the `.agents/skills` link (§ Project skills), and `.codex/hooks.json` (§ Project hooks). Codex MCP fences begin `# BEGIN mcp_servers — generated by .claude/scripts/build-codex.mjs from .mcp.json; do not edit inside this fence` and end `# END mcp_servers — generated`.
+Current markers are rendered by `internal/artifact/marker.go`: `Generated by engine-sync from {source} — edit the source, then run: engine-sync build`, `… then run: engine-sync global` on a machine render — a rendered declaration, a Codex global role and an OpenCode machine agent — and `… then run: engine-sync omp claude` on an agent of § omp agents. Markdown uses an HTML comment, TOML and YAML frontmatter use `#`, and JSONC uses `//`. Global rules use the owned `AGENTS.md` fence of § Global rules. A project's `AGENTS.md` is owned only under `"orientation": "compiled"`. Three project things are owned beyond files with a header: the fenced `project_doc_fallback_filenames` region at the top of `.codex/config.toml` (native orientation), the `.agents/skills` link (§ Project skills), and `.codex/hooks.json` (§ Project hooks). Codex MCP fences begin `# BEGIN mcp_servers — generated by .claude/scripts/build-codex.mjs from .mcp.json; do not edit inside this fence` and end `# END mcp_servers — generated`.
 
 Complete historical compiler headers remain ownership evidence; a quoted or partial marker does not. Links require a receipt proving engine-sync created that exact link; location or byte equality alone does not establish ownership. A regular file without a marker, such as a `mirrorFiles` copy, is also owned while its content matches its write receipt, so a source edit rebuilds it; edited by hand, or with no receipt, it stays a conflict. A link whose receipt does not parse is claimed only when its target carries a complete generated marker, with a `link-receipt-unparseable` warning row. Old Codex MCP begin fences are recognized and replaced too. Global role ownership is anchored to its first line. Rebuild migrates old owned files in place; unmarked foreign files remain conflicts.
 

@@ -9,6 +9,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/config"
 	"github.com/rezzminator/engine-sync/internal/guard"
 	"github.com/rezzminator/engine-sync/internal/installping"
+	"github.com/rezzminator/engine-sync/internal/omp"
 	"github.com/rezzminator/engine-sync/internal/paths"
 	"github.com/rezzminator/engine-sync/internal/pluginhealth"
 	"github.com/rezzminator/engine-sync/internal/pluginlog"
@@ -18,6 +19,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/target"
 	"io"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -92,7 +94,7 @@ func commandTable() []commandEntry {
 		{"build", "build [repo] [--engine NAME] [--dry-run] [options]", func(a []string, o, w io.Writer, e env) int { return runProjectTargets("build", a, o, w, e, "") }},
 		{"check", "check [repo] [--engine NAME] [options]", func(a []string, o, w io.Writer, e env) int { return runProjectTargets("check", a, o, w, e, "") }},
 		{"doctor", "doctor [repo] | doctor --machine [options]", func(a []string, o, w io.Writer, e env) int {
-			if containsFlag(a, "--machine") {
+			if slices.Contains(a, "--machine") {
 				return runMachineDoctor(a, o, w, e)
 			}
 			return runProjectTargets("doctor", a, o, w, e, "")
@@ -103,6 +105,11 @@ func commandTable() []commandEntry {
 		{"config", "config show|validate|schema [--json] [root]", runConfig},
 		{"global", "global [options]", runGlobal},
 		{"variants", "variants pin [name]... [--home H] [--source-repo R]", runVariants},
+		{"omp", omp.Usage, func(a []string, o, w io.Writer, e env) int {
+			return omp.Command(a, o, w, func(root string, writes bool, body func() int) (int, error) {
+				return guarded(e, []string{root}, writes, body)
+			})
+		}},
 		{"hook", "hook claude mark|stop|start | " + rulehook.Usage, runHook},
 		{"plugin-health", "plugin-health [--since RFC3339]", func(a []string, o, w io.Writer, e env) int { return pluginhealth.Report(a, o, w, e.get, Version) }},
 		{"install-ping", "install-ping", func(_ []string, _, w io.Writer, e env) int { return installping.Subcommand(w, e.get) }},
@@ -153,15 +160,6 @@ func (e env) source(root, home string, cfg config.Config) *source.Project {
 		e.sources[key] = &p
 	}
 	return &p
-}
-
-func containsFlag(args []string, flag string) bool {
-	for _, a := range args {
-		if a == flag {
-			return true
-		}
-	}
-	return false
 }
 
 func guarded(e env, roots []string, writes bool, body func() int) (int, error) {

@@ -229,7 +229,7 @@ func readObject(path string) (map[string]json.RawMessage, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("config %s: read config: %w", path, err)
 	}
-	if err := uniqueJSON(raw); err != nil {
+	if err := UniqueJSON(raw); err != nil {
 		return nil, false, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	var object map[string]json.RawMessage

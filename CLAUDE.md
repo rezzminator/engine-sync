@@ -14,6 +14,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - variant: spelled only in the published `variants pin` verb and the printed `VARIANT-INVALID`; everywhere else, declaration
 - Codex compiler: `.codex/**`, the project skills link `{project}/.agents/skills`, `AGENTS.md` under `compiled` orientation, the role TOMLs and the global commands · `internal/target/codex/`
 - OpenCode compiler: `.opencode/**` · `internal/target/opencode/`
+- omp agent: an agent written for omp, the oh-my-pi coding agent; `omp claude` writes its Claude Code form, and nothing is ever compiled for omp · `internal/omp/` · contract `docs/interface.md` § omp agents
 - machine scope: the machine-level Codex roles, Claude agent links, both targets' commands and the global rules (the user's `rules/` and each `machine.plugins` root's `rules/*.md`), with their retirements and `doctor --machine` rows, where an owned undeclared file marked by `machine.managedBy` fails `ORPHAN` · `internal/machine/`
 - rule delivery: answers a tool-call hook with the full text of every path-scoped rule matching a named file, once per agent context · `internal/ruledelivery/`
 - rule hook: the program behind `hook {engine} rules`, wiring one run's environment, rule texts, proof and log to rule delivery · `internal/rulehook/`

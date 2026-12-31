@@ -4,6 +4,10 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 ## [Unreleased]
 
+### Added
+
+- `engine-sync omp claude` writes the Claude Code form of agents written for omp (the oh-my-pi coding agent) into a plugin's `agents/`; `global` then makes the Codex and OpenCode versions as for every plugin agent. A small map file holds the plugin's name, its extra tools and literal text replacements, and `--check` names each stale, missing or extra file. Nothing is compiled for omp.
+
 ### Fixed
 
 - A file without a marker that engine-sync wrote itself, such as a `mirrorFiles` copy, follows its source again: after a source edit `build` no longer refuses it with `CONFLICT`. Edited by hand, or with no write receipt, it is still preserved.

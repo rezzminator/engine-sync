@@ -43,7 +43,7 @@ type layer struct {
 	unset             []string
 	sections          []sectionOverride
 	prepend, appendix *string
-	rename            []renamePair
+	rename            []AgentRename
 	path              string
 	raw               []byte
 }
@@ -53,7 +53,10 @@ type sectionOverride struct {
 	pinned                  bool
 	owner                   string
 }
-type renamePair struct{ from, to string }
+
+// AgentRename is one agent name and what replaces it.
+type AgentRename struct{ From, To string }
+
 type declarationSet struct {
 	path, agentsDir, markerDir, outputDir string
 	declarations                          map[string]layer
@@ -325,7 +328,7 @@ func parseDeclaration(path string, raw []byte, front *yaml.Node, body string, sh
 	}
 	if n := MapValue(front, "rename"); n != nil {
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			l.rename = append(l.rename, renamePair{n.Content[i].Value, n.Content[i+1].Value})
+			l.rename = append(l.rename, AgentRename{From: n.Content[i].Value, To: n.Content[i+1].Value})
 		}
 	}
 	lines := strings.Split(body, "\n")

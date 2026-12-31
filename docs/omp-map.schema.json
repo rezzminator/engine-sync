@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "engine-sync omp agent map",
+  "description": "The --map file of engine-sync omp claude: what the repository holding the omp agents knows about their Claude Code form.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "plugin"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "plugin": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "The Claude Code plugin that ships the agents; their names become {plugin}:{name} in descriptions and bodies."
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^\\s,]([^,]*[^\\s,])?$"
+      },
+      "description": "Claude Code tools added to every agent that lists its tools, after those its own list maps to."
+    },
+    "text": {
+      "type": "array",
+      "description": "Literal replacements in descriptions and bodies, applied in order. One that matches in none of its agents is an error.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "string"
+          },
+          "agents": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "The agents the replacement is for; every agent when absent."
+          }
+        }
+      }
+    }
+  }
+}

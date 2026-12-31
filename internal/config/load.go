@@ -178,8 +178,8 @@ func fileWarn(cfg *Config, path string) func(string) {
 	return func(msg string) { cfg.Warnings = append(cfg.Warnings, "config "+path+": "+msg) }
 }
 
-// uniqueJSON rejects duplicates before decoding can discard their first value.
-func uniqueJSON(raw []byte) error {
+// UniqueJSON rejects duplicates before decoding can discard their first value.
+func UniqueJSON(raw []byte) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	var value func(string) error
 	value = func(path string) error {

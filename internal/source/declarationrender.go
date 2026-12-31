@@ -104,7 +104,7 @@ func (d *declarationSet) render(name string, chain []string) (*renderedAgent, er
 	stampIdentity(front, name, base.root)
 
 	var sections []sectionOverride
-	var renames []renamePair
+	var renames []AgentRename
 	var prepends, appends []string
 	for _, l := range layers {
 		for _, s := range l.sections {
@@ -115,7 +115,7 @@ func (d *declarationSet) render(name string, chain []string) (*renderedAgent, er
 			}
 		}
 		for _, r := range l.rename {
-			if i := slices.IndexFunc(renames, func(o renamePair) bool { return o.from == r.from }); i >= 0 {
+			if i := slices.IndexFunc(renames, func(o AgentRename) bool { return o.From == r.From }); i >= 0 {
 				renames[i] = r
 			} else {
 				renames = append(renames, r)
@@ -150,7 +150,7 @@ func (d *declarationSet) render(name string, chain []string) (*renderedAgent, er
 	body, counts := RenameAgents(body, renames)
 	for i, r := range renames {
 		if counts[i] == 0 {
-			return nil, fmt.Errorf("RENAME-UNUSED %s: %s matched 0 times", name, r.from)
+			return nil, fmt.Errorf("RENAME-UNUSED %s: %s matched 0 times", name, r.From)
 		}
 	}
 	if len(prepends) > 0 {
@@ -349,7 +349,7 @@ func alnum(c byte) bool {
 // replacements are simultaneous — a replacement is never matched again — so
 // {a: b, b: c} turns a into b and b into c. It returns the text and each
 // pair's number of occurrences in the original text.
-func RenameAgents(text string, renames []renamePair) (string, []int) {
+func RenameAgents(text string, renames []AgentRename) (string, []int) {
 	counts := make([]int, len(renames))
 	var out strings.Builder
 	last := 0
@@ -358,14 +358,14 @@ func RenameAgents(text string, renames []renamePair) (string, []int) {
 			continue
 		}
 		for i, r := range renames {
-			after := at + len(r.from)
-			if r.from == "" || !strings.HasPrefix(text[at:], r.from) ||
+			after := at + len(r.From)
+			if r.From == "" || !strings.HasPrefix(text[at:], r.From) ||
 				after < len(text) && renameAfter(text[after]) ||
 				after+1 < len(text) && text[after] == '.' && alnum(text[after+1]) {
 				continue
 			}
 			out.WriteString(text[last:at])
-			out.WriteString(r.to)
+			out.WriteString(r.To)
 			counts[i]++
 			last, at = after, after-1
 			break
