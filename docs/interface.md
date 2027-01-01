@@ -376,9 +376,17 @@ Every key is optional. `codexHomes` may be empty (no Codex home); a `targets` ob
 
 OpenCode agents take `engines.opencode.model` as an explicit model and `engines.opencode.mode` as `all`, `primary`, or `subagent`, and `engines.opencode.permission` as their permission; a malformed MCP tool in `tools` (not `mcp__{server}__{tool}`) stays denied, with a warning naming it. Codex settings affect only Codex. Native target validation checks the requested mode. Template `Source` is the project-relative source path.
 
+## omp rules
+
+The `omp/index.ts` extension reads rules for the oh-my-pi coding agent at session runtime. It looks for project `.claude/rules/` from the working directory up toward the home directory, keeping the nearest copy of each relative name. It then adds `.md` files directly inside `~/.claude/rules/` whose top-level frontmatter contains `omp: true`, in filename order. A project rule with the same relative name wins. This extension does not use `CLAUDE_CONFIG_DIR`.
+
+Always-on rule bodies appear in the system prompt. A rule with `paths:` adds a line telling the agent when and where to read it. `visible-to:` still controls which agents see a rule, including rules already in a generated `AGENTS.md`. The extension reads the rules once per working directory in a session.
+
+`omp: true` does not change delivery to Claude Code, Codex or OpenCode. Claude Code ignores the unknown key, and the Codex and OpenCode mirrors use the rule body, not its frontmatter.
+
 ## omp agents
 
-`engine-sync omp claude --source DIR --output DIR --map FILE [--check]` turns agents written for omp (the oh-my-pi coding agent) into Claude Code agent files. Point `--output` at a plugin's `agents/`, and `machine.plugins` makes the Codex and OpenCode versions from there. omp is only ever a source: engine-sync compiles nothing for omp and refuses an output in an `.omp` folder.
+`engine-sync omp claude --source DIR --output DIR --map FILE [--check]` turns agents written for omp (the oh-my-pi coding agent) into Claude Code agent files. Point `--output` at a plugin's `agents/`, and `machine.plugins` makes the Codex and OpenCode versions from there. This command refuses an output in an `.omp` folder.
 
 `--source` holds the agents, `*.md` directly in it (`README.md` aside), inside a git repository; `--output` receives one file of the same name each. Everything is converted before anything is written, so an error changes nothing. An output whose source is gone is removed. A file in the way that this command did not generate from this source is an error and stays as it is; any other file in the folder is ignored, also what another source folder rendered there.
 

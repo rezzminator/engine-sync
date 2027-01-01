@@ -20,6 +20,7 @@ Or inside Claude Code: `/plugin install engine-sync --marketplace rezzminator/pr
 - At session start it rebuilds a mirror a `git pull` left stale, and refreshes the machine-level Codex roles using the common machine target resolver, including default destinations.
 - At each tool call that names a file, in a shell command too, it gives the agent the full text of every `.claude/rules` file whose `paths:` matches, once per agent context, where Claude Code does not load the rule itself. `engine-sync global` installs the same hook in Codex, which asks you to trust it under `/hooks`, and in OpenCode.
 - A project is in scope for the mirrors when it carries `.claude/engine-sync.json`, the legacy `.claude/codex-build.json`, or a mirror engine-sync generated; every other project is left alone.
+- The included `omp/index.ts` extension carries project `.claude/rules` into omp sessions and reads user rules directly in `~/.claude/rules/` when they set `omp: true` in frontmatter.
 
 ## The binary
 

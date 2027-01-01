@@ -20,7 +20,9 @@ The CLI resolves policy and destinations, snapshots Claude sources, renders each
 
 The project orientation mode (`native` or `compiled`) is decided once, where the policy resolves, and every target asks that answer instead of deciding for itself. Natively the Codex target writes an owned fallback-filename region into the project's Codex config and compiles no `AGENTS.md`, since both engines read `CLAUDE.md`; compiled, it compiles `AGENTS.md` as before. A project's skills travel by one directory link both engines read, not a link per skill; OpenCode, whose slash menu lists no skill, also gets a thin command per user-invocable skill, in both scopes. Project hooks are a source-to-artifact carry beside MCP: the Claude settings' `hooks` become a Codex hooks file, entries Codex cannot run are skipped with a warning, and OpenCode gets none.
 
-Agents written for omp enter one step earlier. `engine-sync omp claude` (`internal/omp/`) is no target: it writes ordinary Claude Code agent files into a plugin's folder, and the machine scope compiles those as it does every plugin agent. The direction is one way; no code renders anything for omp. What engine-sync knows of omp (tools, levels, models) is one table in code, and what only the agents' repository knows is in its map file.
+Agents written for omp enter one step earlier. `engine-sync omp claude` (`internal/omp/`) is no compiler target: it writes ordinary Claude Code agent files into a plugin's folder, and the machine scope compiles those as it does every plugin agent. Its knowledge of omp agents (tools, levels, models) is one table in code, and what only the agents' repository knows is in its map file.
+
+The omp extension (`plugins/engine-sync/omp/index.ts`) is separate from the Go compiler. It reads project rules and opted-in user rules at runtime, once per working directory per session. It writes no mirrors.
 
 Codex rewrites model aliases in body text and command references to skill spellings. OpenCode maps model pins in frontmatter and rewrites command references; its body text does not swap model aliases. Configured literal rewrites run after built-in transformations. Codex review translation uses optional policy for model, effort and prompt. With no review policy, a bare invocation becomes `codex review`.
 
@@ -75,7 +77,7 @@ Canonical public terms are source, target, artifact, mirror, marker, project sco
 | enginetools | What stands for each Claude Code tool on Codex and OpenCode: the note a compiled agent carries, and the tools no map covers |
 | reconcile | Filesystem plan, ownership, kept outputs and selective cleanup |
 | machine | Account targets and machine source mirrors through the pipeline; global always-on rules (the user's and the listed plugins') and the rule hooks; retirements and doctor --machine rows |
-| omp | Agents written for omp into Claude Code agent files; reads omp's form, never writes it |
+| omp | Agents written for omp into Claude Code agent files |
 | cliargs | Flag sets, exit codes and usage every command shares; the extraction that keeps cli inside the size-cmd budget |
 | pluginlog | engine-sync's own logging module: bounded level files, rotation, held rows |
 | runlog | The adapter onto pluginlog: where engine-sync's rows go and which rows a project command writes |

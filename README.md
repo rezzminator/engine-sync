@@ -35,7 +35,7 @@ Or inside Claude Code: `/plugin install engine-sync --marketplace rezzminator/pr
 | `config` | `show`, `validate`, `schema`; effective settings, validation and schema. |
 | `global` | Machine roles, OpenCode agents and commands, always-on rules (yours and each `machine.plugins` entry's `rules/*.md`); `--plan`, `--uninstall`, `--adopt`, `--capability NAME`, account flags. |
 | `variants` | `pin [name]…`; rewrite only the `pins:` block of source declarations or shared files (a shared file named by its path relative to the agents directory). |
-| `omp` | `claude --source DIR --output DIR --map FILE [--check]`; write the Claude Code form of agents written for omp, from which `global` makes the Codex and OpenCode versions. It compiles nothing for omp. |
+| `omp` | `claude --source DIR --output DIR --map FILE [--check]`; write the Claude Code form of agents written for omp, from which `global` makes the Codex and OpenCode versions. |
 | `hook` | `claude mark`, `stop`, `start`; `claude rules`, `codex rules`, `opencode rules` for path-scoped rules; hook protocol on stdin/stdout. |
 | `install-ping` | Send the anonymous install count, at most once per UTC day; always exits 0. See [Install count](#install-count). |
 | `plugin-health` | The plugin's health check `plugins/engine-sync/libexec/doctor` runs: one `ok`, `WARN` or `FAIL` line per check; `--since RFC3339` (default 24 hours ago); writes nothing. |
@@ -49,6 +49,8 @@ Exit codes: 0 pass, 1 a finding or failure, 2 a usage error, 75 a write refused 
 ## The plugin
 
 `plugins/engine-sync/` is the Claude Code plugin: after Write or Edit marked an in-scope Claude source, `Stop` rebuilds and checks both mirrors and blocks the turn's end on a failing stage; `SessionStart` rebuilds a mirror a `git pull` left stale. Its wrapper, `libexec/engine-sync`, finds the binary for the plugin's version (`$ENGINE_SYNC_BIN`, a cache reverified on every adoption, then a bounded release download checked against `libexec/SHA256SUMS`).
+
+The plugin also ships an omp extension at `plugins/engine-sync/omp/index.ts`. It carries project `.claude/rules` into omp sessions. To include a user rule too, put `omp: true` in the frontmatter of its `.md` file directly inside `~/.claude/rules/`. See [omp rules](docs/interface.md#omp-rules).
 
 ## Where things live
 
