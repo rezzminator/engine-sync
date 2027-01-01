@@ -25,7 +25,7 @@ check:
 	go run honnef.co/go/tools/cmd/staticcheck@"$$version" ./...
 	scripts/check-tree_test.sh
 	go test -timeout 0 ./...
-	node --test tests/omp-rules.test.mjs
+	node --test tests/omp-rules.test.mjs tests/omp-agents.test.mjs tests/omp-commands.test.mjs
 	claude plugin validate --strict plugins/engine-sync
 	$(MAKE) --no-print-directory leak
 

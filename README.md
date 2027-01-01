@@ -50,7 +50,7 @@ Exit codes: 0 pass, 1 a finding or failure, 2 a usage error, 75 a write refused 
 
 `plugins/engine-sync/` is the Claude Code plugin: after Write or Edit marked an in-scope Claude source, `Stop` rebuilds and checks both mirrors and blocks the turn's end on a failing stage; `SessionStart` rebuilds a mirror a `git pull` left stale. Its wrapper, `libexec/engine-sync`, finds the binary for the plugin's version (`$ENGINE_SYNC_BIN`, a cache reverified on every adoption, then a bounded release download checked against `libexec/SHA256SUMS`).
 
-The plugin also ships an omp extension at `plugins/engine-sync/omp/index.ts`. It carries project `.claude/rules` into omp sessions. To include a user rule too, put `omp: true` in the frontmatter of its `.md` file directly inside `~/.claude/rules/`. See [omp rules](docs/interface.md#omp-rules).
+The plugin also ships an omp extension at `plugins/engine-sync/omp/index.ts`. It carries project `.claude/rules` into omp sessions, and project `.claude/agents` as git-ignored copies in `.omp/agents` ([how](docs/interface.md#project-agents-in-omp)). To include a user rule too, put `omp: true` in the frontmatter of its `.md` file directly inside `~/.claude/rules/`. See [omp rules](docs/interface.md#omp-rules).
 
 ## Where things live
 

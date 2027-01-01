@@ -17,6 +17,8 @@ A caller execs the binary; it never imports implementation packages or writes co
 - [Project skills](#project-skills)
 - [Project hooks](#project-hooks)
 - [Machine targets](#machine-targets)
+- [Project agents in omp](#project-agents-in-omp)
+- [Project commands in omp](#project-commands-in-omp)
 - [omp agents](#omp-agents)
 - [Generated ownership](#generated-ownership)
 - [Claude hooks](#claude-hooks)
@@ -383,6 +385,19 @@ The `omp/index.ts` extension reads rules for the oh-my-pi coding agent at sessio
 Always-on rule bodies appear in the system prompt. A rule with `paths:` adds a line telling the agent when and where to read it. `visible-to:` still controls which agents see a rule, including rules already in a generated `AGENTS.md`. The extension reads the rules once per working directory in a session.
 
 `omp: true` does not change delivery to Claude Code, Codex or OpenCode. Claude Code ignores the unknown key, and the Codex and OpenCode mirrors use the rule body, not its frontmatter.
+
+## Project agents in omp
+
+omp reads a project's agents from `.omp/agents` alone. The extension keeps a translated copy there of every `.claude/agents/*.md` of the nearest folder, from the working directory up to the home directory, that holds either: at start, before omp looks for agents, and again at each prompt. Each copy opens with a mark naming its source, and a `.gitignore` beside the copies keeps them out of git.
+
+- Kept as written: `name`, `description`, `model` (`inherit` is left out) and the body. `effort` becomes `thinkingLevel`. `tools` gets omp's names: `Agent` is `task`, `Skill` and `WebFetch` are `read`, `mcp__server__tool` is `tool`. Every other key is dropped.
+- A file in `.omp/agents` without the mark is the project's own: it is never rewritten, and wins over an agent of the same file name. A copy whose source is gone is deleted.
+- An agent linked in from outside the project, and everything in `~/.claude/agents`, stays out.
+- `enableClaudeProject: false` in the project's `.omp/config.yml`, omp's switch for Claude Code's commands and skills, turns the copies off and deletes them.
+
+## Project commands in omp
+
+omp reads a project's `.claude/commands` itself, but parses each as a template of its own: a docker format string such as `{{.Names}}` makes the command fail, and a `{{word}}` vanishes. When a typed command's text holds `{{`, `{%` or `{#`, the extension hands omp that text with `$ARGUMENTS`, `$@` and `$1`… filled in, and every brace as written; the chat then shows the whole text. Arguments the text has no place for follow it. Any other command is left to omp. This works for what is typed in a chat or sent over omp's RPC mode; `omp -p "/name"` offers an extension no such moment.
 
 ## omp agents
 

@@ -105,12 +105,15 @@ test("the session keeps the rules it first read for a folder", (t) => {
 	const { home, cwd } = project(t, { ".claude/rules/r.md": "STARTING RULE\n" });
 	const savedHome = process.env.HOME;
 	process.env.HOME = home;
+	const from = process.cwd();
+	process.chdir(cwd);
 	t.after(() => {
+		process.chdir(from);
 		if (savedHome === undefined) delete process.env.HOME;
 		else process.env.HOME = savedHome;
 	});
 	let start;
-	engineSync({ on: (event, handler) => { if (event === "before_agent_start") start = handler; } });
+	engineSync({ logger: { error: assert.fail }, registerMessageRenderer: () => {}, on: (event, handler) => { if (event === "before_agent_start") start = handler; } });
 	const prompt = (folder) => start({ systemPrompt: ["base"] }, { cwd: folder, agent: MAIN }).systemPrompt.join("\n");
 	assert.match(prompt(cwd), /\nSTARTING RULE\n/);
 	put(join(cwd, ".claude/rules/r.md"), "EDITED RULE\n");

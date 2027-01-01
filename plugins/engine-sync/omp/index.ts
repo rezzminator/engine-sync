@@ -1,4 +1,5 @@
-// Brings Claude Code rules to omp, which reads none of them itself.
+// Brings Claude Code rules to omp, which reads none of them itself, a project's agents (agents.ts)
+// and its commands omp cannot expand (commands.ts).
 // A rule without `paths:` stands whole in the system prompt; one with `paths:` is a line saying when to read it.
 // `visible-to:` picks the agents a rule reaches. A generated AGENTS.md may already hold some rules, each under
 // `<!-- rule: {path} -->`: those are not added twice, and one this agent must not see is cut.
@@ -7,6 +8,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
+
+import { mirrorAgents } from "./agents.ts";
+import { expand } from "./commands.ts";
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const OMP = /^omp:[ \t]+true(?:[ \t]+#[^\r\n]*)?[ \t]*$/m;
@@ -99,15 +103,33 @@ export const withRules = (prompt: string[], rules: Rule[], agent: Agent, cwd: st
 };
 
 type Api = {
+	logger: { error(message: string, context: Record<string, unknown>): void };
+	registerMessageRenderer(type: string, renderer: () => undefined): void;
 	on(
 		event: "before_agent_start",
 		handler: (event: { systemPrompt: string[] }, ctx: { cwd: string; agent: Agent }) => { systemPrompt: string[] },
 	): void;
+	on(event: "input", handler: (event: { text: string }, ctx: { cwd: string }) => { text: string } | undefined): void;
 };
 
 export default function (pi: Api): void {
+	const mirror = (cwd: string): void => {
+		try {
+			mirrorAgents(cwd);
+		} catch (error) {
+			pi.logger.error("engine-sync: the project's Claude agents did not reach omp", { cwd, error: String(error) });
+		}
+	};
+	// omp loads an extension that registers a renderer before it looks for agents, any other one after.
+	pi.registerMessageRenderer("engine-sync", () => undefined);
+	mirror(process.cwd());
+	pi.on("input", ({ text }, { cwd }) => {
+		const whole = expand(text, cwd);
+		return whole === undefined ? undefined : { text: whole };
+	});
 	const read = new Map<string, Rule[]>();
 	pi.on("before_agent_start", ({ systemPrompt }, { cwd, agent }) => {
+		mirror(cwd);
 		const rules = read.get(cwd) ?? found(cwd);
 		read.set(cwd, rules);
 		return { systemPrompt: withRules(systemPrompt, rules, agent, cwd) };

@@ -15,7 +15,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 - Codex compiler: `.codex/**`, the project skills link `{project}/.agents/skills`, `AGENTS.md` under `compiled` orientation, the role TOMLs and the global commands · `internal/target/codex/`
 - OpenCode compiler: `.opencode/**` · `internal/target/opencode/`
 - omp agent: an agent written for omp, the oh-my-pi coding agent; `omp claude` writes its Claude Code form · `internal/omp/` · contract `docs/interface.md` § omp agents
-- omp extension: carries project rules and opted-in user rules to omp at runtime · `plugins/engine-sync/omp/index.ts` · contract `docs/interface.md` § omp rules
+- omp extension: carries project rules, opted-in user rules, project agents and the project commands omp cannot expand to omp at runtime · `plugins/engine-sync/omp/{index,agents,commands}.ts` · contract `docs/interface.md` § omp rules, § Project agents in omp, § Project commands in omp
 - machine scope: the machine-level Codex roles, Claude agent links, both targets' commands and the global rules (the user's `rules/` and each `machine.plugins` root's `rules/*.md`), with their retirements and `doctor --machine` rows, where an owned undeclared file marked by `machine.managedBy` fails `ORPHAN` · `internal/machine/`
 - rule delivery: answers a tool-call hook with the full text of every path-scoped rule matching a named file, once per agent context · `internal/ruledelivery/`
 - rule hook: the program behind `hook {engine} rules`, wiring one run's environment, rule texts, proof and log to rule delivery · `internal/rulehook/`
@@ -37,7 +37,7 @@ engine-sync is the single writer of every Codex and OpenCode artifact derived fr
 ## Local
 
 - One package: `go test ./internal/{pkg}/ -count=1`, or `./cmd/engine-sync/`; one test: add `-run {Test}`
-- omp rule tests: `node --test tests/omp-rules.test.mjs` with Node.js 22.18 or later.
+- omp extension tests: `node --test tests/omp-*.test.mjs` with Node.js 22.18 or later.
 - Every test: `go test ./...`; full check: `make check`; permanent project and machine fixtures live in `testdata/projects/`.
 - Golden: `scripts/golden-projects.py --binary PATH --fixture {plain|integration}` rewrites `testdata/projects/{fixture}/golden/artifacts.json` (`compiled` orientation) and `testdata/projects/{fixture}/golden/artifacts-native.json` (`native`).
 - Tree: `scripts/check-tree_test.sh`, then `LEAK_TERMS={checkout}/scripts/leak-terms.txt scripts/check-tree.sh` (`LEAK_TERMS` defaults to `{checkout}/scripts/leak-terms.txt`). With no terms supplied, `publication` prints GAP and the run exits 3 when nothing else failed: no pass, no red; a named unusable file is ERROR.
