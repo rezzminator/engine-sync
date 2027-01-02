@@ -463,13 +463,13 @@ func TestIncumbentUnionFixtureBuildThenReadOnlyCheck(t *testing.T) {
 	)
 	writeCodexFixture(
 		t,
-		filepath.Join(root, ".claude", "agents", "gitter.md"),
-		"---\ndescription: git writer\ntools: Read, Bash, Glob, Grep\nengines:\n  codex:\n    sandbox: inherit\n---\ngitter\n",
+		filepath.Join(root, ".claude", "agents", "syncer.md"),
+		"---\ndescription: git writer\ntools: Read, Bash, Glob, Grep\nengines:\n  codex:\n    sandbox: inherit\n---\nsyncer\n",
 	)
 	writeCodexFixture(
 		t,
-		filepath.Join(root, "sample-api", ".claude", "agents", "gitter.md"),
-		"---\ndescription: nested git writer\ntools: Read, Bash, Glob, Grep\nengines:\n  codex:\n    sandbox: inherit\n---\ngitter\n",
+		filepath.Join(root, "sample-api", ".claude", "agents", "syncer.md"),
+		"---\ndescription: nested git writer\ntools: Read, Bash, Glob, Grep\nengines:\n  codex:\n    sandbox: inherit\n---\nsyncer\n",
 	)
 	writeCodexFixture(
 		t,
@@ -549,7 +549,7 @@ func TestIncumbentUnionFixtureBuildThenReadOnlyCheck(t *testing.T) {
 		strings.Contains(worker, "\nmodel_reasoning_effort =") {
 		t.Fatalf("worker-api.toml must omit absent model and effort keys:\n%s", worker)
 	}
-	for _, writable := range []string{"changelogger", "gitter", "gitter-api", "unmapped"} {
+	for _, writable := range []string{"changelogger", "syncer", "syncer-api", "unmapped"} {
 		content := string(readCodexFixture(t, filepath.Join(root, ".codex", "agents", writable+".toml")))
 		if strings.Contains(content, "sandbox_mode") {
 			t.Fatalf("%s.toml must carry no sandbox_mode key:\n%s", writable, content)

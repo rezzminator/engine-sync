@@ -208,7 +208,7 @@ func TestProjectGoldenFixtures(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					for _, term := range []string{"Professor", "professor", "pfm", "gitter", "guarded files", "LICENSE", "SECURITY.md"} {
+					for _, term := range []string{"Professor", "professor", "pfm", "guarded files", "LICENSE", "SECURITY.md"} {
 						if bytes.Contains(raw, []byte(term)) {
 							t.Errorf("plain golden contains %q", term)
 						}

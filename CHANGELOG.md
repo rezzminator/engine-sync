@@ -11,6 +11,10 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 - The omp extension brings a project's own agents from `.claude/agents` to omp, translated into `.omp/agents` and kept out of the project's git. Agents in the home folder stay out.
 - The omp extension fills in a project command whose text holds `{{`, `{%` or `{#`, which omp itself refuses or cuts.
 
+### Changed
+
+- The test fixtures no longer carry a git-writer agent named `gitter` or adapter text that reserves git writes to one agent; the fixture agent is `syncer` and the golden artifacts are regenerated.
+
 ### Fixed
 
 - A file without a marker that engine-sync wrote itself, such as a `mirrorFiles` copy, follows its source again: after a source edit `build` no longer refuses it with `CONFLICT`. Edited by hand, or with no write receipt, it is still preserved.

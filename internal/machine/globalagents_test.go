@@ -812,7 +812,7 @@ func TestGlobalAgentsNamesAnUnreadableTargetAndInstallsTheRest(t *testing.T) {
 }
 
 // A global role compiles to the same tools-derived sandbox and model pin as a
-// project role: read-only unless its tools grant a write tool or it is gitter,
+// project role: read-only unless its tools grant a write tool or it opts out with sandbox inherit,
 // and model emitted whether or not effort is set.
 func TestGlobalAgentTOMLSandboxAndModelPin(t *testing.T) {
 	cases := []struct {
@@ -830,8 +830,8 @@ func TestGlobalAgentTOMLSandboxAndModelPin(t *testing.T) {
 			want:        []string{"sandbox_mode = \"read-only\"\n"},
 		},
 		{
-			file:        "gitter.md",
-			frontmatter: "name: gitter\ndescription: Commits.\ntools: Read, Grep, Glob, Bash\nengines:\n  codex:\n    sandbox: inherit\n",
+			file:        "syncer.md",
+			frontmatter: "name: syncer\ndescription: Commits.\ntools: Read, Grep, Glob, Bash\nengines:\n  codex:\n    sandbox: inherit\n",
 			wantAbsent:  []string{"sandbox_mode"},
 		},
 		{
