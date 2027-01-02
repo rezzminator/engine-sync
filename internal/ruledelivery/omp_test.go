@@ -6,27 +6,28 @@ import (
 	"testing"
 )
 
-// An omp call names its files in the forms of omp's own tools, and only the
-// folders of the session's project or its worktrees are named back.
+// An omp call names its files in the forms of omp's own tools, and only what
+// opens or edits a file names its folder back, in the session's project or its worktrees.
 func TestOmpNames(t *testing.T) {
 	for _, tc := range []struct{ tool, input, files, folders string }{
 		{"read", `{"path":"sub/a.txt"}`, "proj/sub/a.txt", "proj/sub"},
 		{"read", `{"path":"sub/a.txt:5-16,40:raw"}`, "proj/sub/a.txt", "proj/sub"},
-		{"read", `{"path":"sub"}`, "", "proj/sub"},
+		{"read", `{"path":"sub"}`, "", ""},
 		{"read", `{"path":"https://example.com/sub/a.txt"}`, "", ""},
 		{"read", `{"path":"local://a.txt"}`, "", ""},
 		{"read", `{"path":"sub/gone.txt"}`, "", ""},
 		{"read", `{"path":"BASE/side/sub/a.txt"}`, "side/sub/a.txt", "side/sub"},
 		{"read", `{"path":"BASE/foreign/sub/a.txt"}`, "foreign/sub/a.txt", ""},
 		{"read", `{"path":"~/.claude/rules/g.md"}`, "home/.claude/rules/g.md", ""},
-		{"grep", `{"path":"sub/a.txt; nested ;!sub/b.txt"}`, "proj/sub/a.txt", "proj/nested proj/sub"},
-		{"glob", `{"path":"nested/in/*.txt"}`, "", "proj/nested/in"},
+		{"grep", `{"path":"sub/a.txt; nested ;!sub/b.txt"}`, "proj/sub/a.txt", ""},
+		{"glob", `{"path":"nested/in/*.txt"}`, "", ""},
 		{"glob", `{}`, "", ""},
 		{"edit", `{"input":"@@:open sub/a.txt\n@@:find\nx\n@@:rep\ny\n@@:open nested/in/a.txt\n"}`, "proj/nested/in/a.txt proj/sub/a.txt", "proj/nested/in proj/sub"},
 		{"edit", `{"input":"[sub/a.txt#1A2B]\n"}`, "proj/sub/a.txt", "proj/sub"},
 		{"edit", `{"input":"*** Update File: sub/a.txt\n"}`, "proj/sub/a.txt", "proj/sub"},
 		{"edit", `{"path":"sub/a.txt"}`, "proj/sub/a.txt", "proj/sub"},
-		{"bash", `{"command":"cd sub && head -2 a.txt"}`, "proj/sub/a.txt", "proj/sub"},
+		{"bash", `{"command":"cd sub && head -2 a.txt"}`, "proj/sub/a.txt", ""},
+		{"bash", `{"command":"cat sub/*.txt nested/in/a.txt"}`, "proj/nested/in/a.txt proj/sub/a.txt proj/sub/b.txt", ""},
 		{"eval", `{"language":"py","code":"# it's\nprint(read('sub/a.txt', 1, 3), sh(\"ls nested\"), \"gone.txt\")"}`, "proj/sub/a.txt", "proj/sub"},
 		{"eval", `{"language":"js","code":"await read(\"nested/in/a.txt\")"}`, "proj/nested/in/a.txt", "proj/nested/in"},
 		{"todo", `{"op":"view"}`, "", ""},

@@ -1,5 +1,5 @@
 // Brings omp what Claude Code loads by itself: with a tool call, the rules and the context files (`CLAUDE.md`,
-// `AGENTS.md`) of the files it names, and at its start the project's own context files for a sub-agent that edits.
+// `AGENTS.md`) of the files it names (context files only when it opens or edits them), and at its start the project's own context files for a sub-agent that edits.
 // The engine-sync binary says which files a call names, which rules cover them and which of those this chat has;
 // omp's own search finds the context files. Each text comes once, and again when a compaction took it away.
 

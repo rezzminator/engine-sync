@@ -12,12 +12,13 @@ import (
 // or `[PATH#TAG]`.
 var editHeader = regexp.MustCompile(`(?m)^(?:@@:open[ \t]+(.+?)|\[(.+)#[0-9A-Za-z]+\])[ \t]*\r?$`)
 
-// ompNames are the files an omp call names, and the folders of this session's
-// project it looks into: each file's own, and each directory it names. omp asks
-// after the call, so a file it wrote is there.
+// ompNames are the files an omp call names and, when it opens or edits them, the
+// folders of this session's project they are in: a search or a shell command can
+// name files all over the project and brings no folder. omp asks after the call,
+// so a file it wrote is there.
 func (p payload) ompNames(r Request) (files, folders []string) {
-	var looked []string
-	switch strings.ToLower(p.ToolName) {
+	tool := strings.ToLower(p.ToolName)
+	switch tool {
 	case "bash":
 		files = parseShell(string(p.ToolInput.Command)).files(p.CWD, r.Home)
 	case "eval":
@@ -42,17 +43,17 @@ func (p payload) ompNames(r Request) (files, folders []string) {
 			path := ompPath(strings.TrimSpace(name), p.CWD, r.Home)
 			if isFile(path) {
 				files = append(files, path)
-			} else if path != "" {
-				looked = append(looked, path)
 			}
 		}
 	}
 	slices.Sort(files)
 	files = slices.Compact(files)
-	for _, file := range files {
-		looked = append(looked, filepath.Dir(file))
+	switch tool {
+	case "bash", "grep", "glob", "ast_grep":
+		return files, nil
 	}
-	for _, folder := range looked {
+	for _, file := range files {
+		folder := filepath.Dir(file)
 		for _, spelling := range []string{folder, physical(folder)} {
 			inside := filepath.Join(spelling, "x") // projectTop takes a file
 			if projectTop(inside, gitRoot(spelling, r.Home), r) != "" {
@@ -66,8 +67,8 @@ func (p payload) ompNames(r Request) (files, folders []string) {
 }
 
 // ompPath is the file or directory a path field names, without its `:`
-// selectors, or the directory a glob starts from; "" when it names neither: a
-// URL, an exclusion, a file that is gone.
+// selectors; "" when it names neither: a URL, an exclusion, a glob, a file that
+// is gone.
 func ompPath(name, base, home string) string {
 	if name == "" || name[0] == '!' || strings.Contains(name, "://") {
 		return ""
@@ -75,21 +76,14 @@ func ompPath(name, base, home string) string {
 	if rest, ok := strings.CutPrefix(name, "~/"); ok {
 		name = filepath.Join(home, rest)
 	}
-	path := absolute(name, base)
-	for at := path; ; {
+	for at := absolute(name, base); ; {
 		if _, err := os.Stat(at); err == nil {
 			return at
 		}
 		cut := strings.LastIndexByte(at, ':')
 		if cut <= 0 {
-			break
+			return ""
 		}
 		at = at[:cut]
 	}
-	if glob := strings.IndexAny(path, "*?[{"); glob > 0 {
-		if dir := filepath.Dir(path[:glob] + "x"); isDirectory(dir) {
-			return dir
-		}
-	}
-	return ""
 }
