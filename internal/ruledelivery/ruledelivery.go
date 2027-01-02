@@ -1,10 +1,11 @@
-// Package ruledelivery answers a tool-call hook of Claude Code, Codex or
-// OpenCode with the full text of every path-scoped rule whose `paths:` globs
+// Package ruledelivery answers a tool-call hook of Claude Code, Codex,
+// OpenCode or omp with the full text of every path-scoped rule whose `paths:` globs
 // match a file the call names, once per agent context.
 //
 // Handle is the one entry point. The other files:
-//   - payload.go: the hook payload the three engines send, and whose context it is
+//   - payload.go: the hook payload the engines send, and whose context it is
 //   - toolfiles.go: the files a tool call names
+//   - omp.go: the files and folders an omp tool call names
 //   - shell.go: the files a shell command names
 //   - native.go: the files Claude Code loads rules for by itself
 //   - repository.go: which repository holds a file, and whether it is the session's
@@ -26,17 +27,17 @@ import (
 )
 
 // outputLimit bounds one answer: Claude Code and Codex cut a hook's context
-// near 10,000 bytes. OpenCode appends to the tool's output and has no cap.
+// near 10,000 bytes. OpenCode and omp have no cap.
 const outputLimit = 9500
 
 // Request is one hook run.
 type Request struct {
-	Engine string // claude, codex or opencode
+	Engine string // claude, codex, opencode or omp
 	// Home bounds every walk up; ClaudeDir holds the machine-global rules.
 	Home, ClaudeDir string
 	State           string // {engine-sync state}
 	// SessionRoot is the session's project directory; "" when the engine names
-	// it in the payload (OpenCode) or at SessionStart (Codex).
+	// it in the payload (OpenCode, omp) or at SessionStart (Codex).
 	SessionRoot string
 	// Transform is what a compiled rule body gets for this engine; nil keeps
 	// the body. owner is the directory holding the rule's `.claude`, "" for a
@@ -70,6 +71,7 @@ func (r Request) Handle(in io.Reader) string {
 	}
 	books := openLedger(r.State, r.Engine, call.SessionID, call.context(r.Engine))
 	var text string
+	var folders []string
 	switch call.Event {
 	case "SessionStart":
 		r.start(call, books)
@@ -80,17 +82,17 @@ func (r Request) Handle(in io.Reader) string {
 	case "PostToolUse", "PostToolUseFailure":
 		text = r.followUp(call, books)
 	case "PreToolUse":
-		text = r.deliver(call, books)
+		text, folders = r.deliver(call, books)
 	default:
 		err = fmt.Errorf("unknown hook event %q", call.Event)
 	}
 	if err != nil {
 		r.Report("rule-delivery-failed", err)
 	}
-	if text == "" {
+	if text == "" && len(folders) == 0 {
 		return ""
 	}
-	return hookAnswer(call.Event, text)
+	return hookAnswer(call.Event, text, folders)
 }
 
 // start forgets a context the engine dropped, and records a session's project
@@ -126,7 +128,9 @@ func (r Request) loaded(call payload, books ledger) {
 	}
 }
 
-func (r Request) deliver(call payload, books ledger) string {
+// deliver is the text of the rules the call's files bring and, for omp, the
+// folders of this project the call names.
+func (r Request) deliver(call payload, books ledger) (string, []string) {
 	if err := books.touch(time.Now()); err != nil {
 		r.Report("rule-ledger-failed", err)
 	}
@@ -143,8 +147,12 @@ func (r Request) deliver(call payload, books ledger) string {
 		}
 	}
 	named, native := call.files(r)
+	var folders []string
+	if r.Engine == "omp" {
+		named, folders = call.ompNames(r)
+	}
 	if len(named) == 0 {
-		return ""
+		return "", folders
 	}
 	matches, problems := applicable(named, r)
 	for _, problem := range problems {
@@ -152,11 +160,11 @@ func (r Request) deliver(call payload, books ledger) string {
 	}
 	var out message
 	out.limit = outputLimit
-	if r.Engine == "opencode" {
+	if r.Engine == "opencode" || r.Engine == "omp" {
 		out.limit = 0
 	}
 	for _, match := range matches {
-		if !match.rule.Reaches(call.loop(), r.Engine != "claude") {
+		if !match.rule.Reaches(call.loop(), r.Engine == "codex" || r.Engine == "opencode") {
 			continue
 		}
 		key := ruleKey(match.rule)
@@ -182,7 +190,7 @@ func (r Request) deliver(call payload, books ledger) string {
 			text += block.pointer()
 		}
 	}
-	return text
+	return text, folders
 }
 
 // followUp sends what the call's PreToolUse left: text past the size cap, and

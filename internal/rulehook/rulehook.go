@@ -22,7 +22,7 @@ import (
 
 // Usage lists the argument forms: Codex and OpenCode name their directories
 // in the installed command, so a run resolves no configuration.
-const Usage = "hook claude rules [after] | hook codex rules CODEX_HOME CLAUDE_DIR | hook opencode rules CLAUDE_DIR VERSION"
+const Usage = "hook claude rules [after] | hook codex rules CODEX_HOME CLAUDE_DIR | hook opencode rules CLAUDE_DIR VERSION | hook omp rules"
 
 // Matches reports whether args, after `hook`, are one of the Usage forms.
 func Matches(args []string) bool {
@@ -32,6 +32,8 @@ func Matches(args []string) bool {
 	switch args[0] {
 	case "claude":
 		return len(args) == 2 || len(args) == 3 && args[2] == "after"
+	case "omp":
+		return len(args) == 2
 	case "codex", "opencode":
 		return len(args) == 4
 	}
@@ -62,11 +64,14 @@ func Answer(args []string, stdin io.Reader, stdout, stderr io.Writer, get paths.
 	case "codex":
 		request.ClaudeDir = args[3]
 		request.FirstCall = func() error { return install(get, home, args[3]).RecordCodex(args[2]) }
+	case "omp":
+		// The extension reads the user's rules there alone.
+		request.ClaudeDir = filepath.Join(home, ".claude")
 	case "opencode":
 		request.ClaudeDir = args[2]
 		request.FirstCall = func() error { return install(get, home, args[2]).RecordOpenCode(args[3]) }
 	}
-	if args[0] != "claude" {
+	if args[0] == "codex" || args[0] == "opencode" {
 		request.Transform = func(rule source.Rule, owner string) (string, error) {
 			return compiledBody(get, rule, owner, home, request.ClaudeDir)
 		}

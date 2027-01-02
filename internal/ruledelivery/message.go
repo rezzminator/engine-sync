@@ -71,12 +71,17 @@ func (m *message) pack() (string, []block) {
 	return out, rest
 }
 
-// hookAnswer adds text to the model's context and decides nothing else.
-func hookAnswer(event, text string) string {
+// hookAnswer adds text to the model's context and decides nothing else;
+// folders are for the omp extension, which loads their context files.
+func hookAnswer(event, text string, folders []string) string {
+	answer := map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": event, "additionalContext": text}}
+	if len(folders) != 0 {
+		answer["folders"] = folders
+	}
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
-	// A struct of strings always encodes.
-	_ = encoder.Encode(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": event, "additionalContext": text}})
+	// A map of strings always encodes.
+	_ = encoder.Encode(answer)
 	return out.String()
 }

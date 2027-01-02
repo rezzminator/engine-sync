@@ -25,6 +25,8 @@ type Rule struct {
 	// VisibleTo reports a `visible-to:` key: it narrows the
 	// rule's loops on Claude Code only.
 	VisibleTo bool
+	// OMP is the `omp: true` by which a machine-global rule asks to reach omp.
+	OMP bool
 	// Label names the rule in the compiled text where its directory's label
 	// and Rel do not; "" otherwise.
 	Label string
@@ -115,6 +117,9 @@ func loadRule(path, rel string, read func(string) ([]byte, error)) Rule {
 	}
 	rule.Body = body
 	rule.Scope = scopeGlobs(MapValue(front.Node, "paths"))
+	if omp := MapValue(front.Node, "omp"); omp != nil {
+		rule.OMP = omp.Tag == "!!bool" && strings.EqualFold(omp.Value, "true")
+	}
 	if visibleTo := MapValue(front.Node, "visible-to"); visibleTo != nil && visibleTo.Tag != "!!null" {
 		rule.VisibleTo = true
 		rule.Include, rule.Exclude = loopNames(visibleTo)

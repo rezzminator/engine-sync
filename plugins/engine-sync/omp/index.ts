@@ -1,22 +1,23 @@
-// Brings Claude Code rules to omp, which reads none of them itself, a project's agents (agents.ts)
-// and its commands omp cannot expand (commands.ts).
-// A rule without `paths:` stands whole in the system prompt; one with `paths:` is a line saying when to read it.
+// Brings Claude Code rules to omp, which reads none of them itself, a project's agents (agents.ts),
+// its commands omp cannot expand (commands.ts) and what belongs to the files a call names (nearby.ts).
+// A rule without `paths:` stands whole in the system prompt. One with `paths:` comes with the first file it covers;
+// where that cannot work it is a line saying when to read it.
 // `visible-to:` picks the agents a rule reaches. A generated AGENTS.md may already hold some rules, each under
 // `<!-- rule: {path} -->`: those are not added twice, and one this agent must not see is cut.
 // The section is made once per folder: a rule edited while a chat runs would otherwise throw its whole cache away.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 
 import { mirrorAgents } from "./agents.ts";
 import { expand } from "./commands.ts";
+import { type Agent, type Context, type Host, Nearby, type ToolResult } from "./nearby.ts";
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const OMP = /^omp:[ \t]+true(?:[ \t]+#[^\r\n]*)?[ \t]*$/m;
 
 export type Rule = { path: string; paths: string[]; include: string[]; exclude: string[]; body: string };
-type Agent = { kind: "main" | "sub"; name: string };
 
 /** The strings of a frontmatter list, inline or one a line. */
 const list = (head: string, key: string): string[] => {
@@ -75,12 +76,24 @@ export const found = (cwd: string, home = homedir()): Rule[] => {
 	return [...rules.values()];
 };
 
+/** The rules with `paths:` a tool call brings: those of the checkout around `cwd`, and the user's. One from further up stays a line. */
+export const broughtByCalls = (rules: Rule[], cwd: string, home = homedir()): Rule[] => {
+	let top = cwd;
+	for (let at = cwd; at !== home && at !== dirname(at); at = dirname(at)) {
+		if (!existsSync(join(at, ".git"))) continue;
+		top = at;
+		break;
+	}
+	const folders = [top, join(home, ".claude", "rules")].map((folder) => folder + sep);
+	return rules.filter((rule) => rule.paths.length > 0 && folders.some((folder) => rule.path.startsWith(folder)));
+};
+
 const MARK = "<!-- rule: ";
 const marked = (block: string, rule: Rule): boolean => basename(block.slice(0, block.search(/ \(path-scoped\)| -->/))) === basename(rule.path);
 
-/** The system prompt with the rules this agent gets. */
-export const withRules = (prompt: string[], rules: Rule[], agent: Agent, cwd: string): string[] => {
-	const hidden = rules.filter((rule) => !reaches(rule, agent));
+/** The system prompt with the rules this agent gets; `brought` come with a tool call instead. */
+export const withRules = (prompt: string[], rules: Rule[], agent: Agent, cwd: string, brought: Rule[] = []): string[] => {
+	const hidden = rules.filter((rule) => !reaches(rule, agent) || brought.includes(rule));
 	const there = new Set<Rule>();
 	const kept = prompt.map((part) => {
 		const [before, ...blocks] = part.split(MARK);
@@ -102,14 +115,15 @@ export const withRules = (prompt: string[], rules: Rule[], agent: Agent, cwd: st
 	return added.length === 0 ? kept : [...kept, `<rules>\nThe owner's rules for this project; they bind like its context files.\n\n${added.join("\n\n")}\n</rules>`];
 };
 
-type Api = {
-	logger: { error(message: string, context: Record<string, unknown>): void };
+type Api = Host & {
 	registerMessageRenderer(type: string, renderer: () => undefined): void;
 	on(
 		event: "before_agent_start",
-		handler: (event: { systemPrompt: string[] }, ctx: { cwd: string; agent: Agent }) => { systemPrompt: string[] },
+		handler: (event: { systemPrompt: string[] }, ctx: Context) => Promise<{ systemPrompt: string[] }>,
 	): void;
 	on(event: "input", handler: (event: { text: string }, ctx: { cwd: string }) => { text: string } | undefined): void;
+	on(event: "tool_result", handler: (event: ToolResult, ctx: Context) => Promise<{ additionalContext: string } | undefined>): void;
+	on(event: "session_compact" | "session_clear" | "session_tree" | "session_branch", handler: (event: unknown, ctx: Context) => Promise<void>): void;
 };
 
 export default function (pi: Api): void {
@@ -127,11 +141,21 @@ export default function (pi: Api): void {
 		const whole = expand(text, cwd);
 		return whole === undefined ? undefined : { text: whole };
 	});
+	const nearby = new Nearby(pi);
+	pi.on("tool_result", async (event, ctx) => {
+		const additionalContext = await nearby.brings(event, ctx);
+		return additionalContext === undefined ? undefined : { additionalContext };
+	});
+	for (const event of ["session_compact", "session_clear", "session_tree", "session_branch"] as const) pi.on(event, (_, ctx) => nearby.forget(ctx));
 	const read = new Map<string, Rule[]>();
-	pi.on("before_agent_start", ({ systemPrompt }, { cwd, agent }) => {
+	pi.on("before_agent_start", async ({ systemPrompt }, ctx) => {
+		const { cwd, agent } = ctx;
 		mirror(cwd);
 		const rules = read.get(cwd) ?? found(cwd);
 		read.set(cwd, rules);
-		return { systemPrompt: withRules(systemPrompt, rules, agent, cwd) };
+		const [brings, files] = await Promise.all([nearby.answers(ctx), nearby.startsWith(systemPrompt, ctx)]);
+		const prompt = withRules(files ? [...systemPrompt, files] : systemPrompt, rules, agent, cwd, brings ? broughtByCalls(rules, cwd) : []);
+		nearby.runsUnder(prompt, ctx);
+		return { systemPrompt: prompt };
 	});
 }

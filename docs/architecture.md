@@ -22,7 +22,7 @@ The project orientation mode (`native` or `compiled`) is decided once, where the
 
 Agents written for omp enter one step earlier. `engine-sync omp claude` (`internal/omp/`) is no compiler target: it writes ordinary Claude Code agent files into a plugin's folder, and the machine scope compiles those as it does every plugin agent. Its knowledge of omp agents (tools, levels, models) is one table in code, and what only the agents' repository knows is in its map file.
 
-The omp extension (`plugins/engine-sync/omp/index.ts`) is separate from the Go compiler. It reads project rules and opted-in user rules at runtime, once per working directory per session. It writes no mirrors.
+The omp extension (`plugins/engine-sync/omp/index.ts`) is separate from the Go compiler. It reads project rules and opted-in user rules at runtime, once per working directory per session. Which files a call names and which path-scoped rules cover them it asks the binary (`hook omp rules`), so every engine shares one matcher and one record of what was sent; the context files of those folders it finds through omp's own search. It writes no mirrors.
 
 Codex rewrites model aliases in body text and command references to skill spellings. OpenCode maps model pins in frontmatter and rewrites command references; its body text does not swap model aliases. Configured literal rewrites run after built-in transformations. Codex review translation uses optional policy for model, effort and prompt. With no review policy, a bare invocation becomes `codex review`.
 

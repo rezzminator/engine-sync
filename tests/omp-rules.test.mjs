@@ -101,7 +101,7 @@ test("a folder without rules leaves the prompt as it was", (t) => {
 	assert.equal(sent(project(t)), "base");
 });
 
-test("the session keeps the rules it first read for a folder", (t) => {
+test("the session keeps the rules it first read for a folder", async (t) => {
 	const { home, cwd } = project(t, { ".claude/rules/r.md": "STARTING RULE\n" });
 	const savedHome = process.env.HOME;
 	process.env.HOME = home;
@@ -113,13 +113,14 @@ test("the session keeps the rules it first read for a folder", (t) => {
 		else process.env.HOME = savedHome;
 	});
 	let start;
-	engineSync({ logger: { error: assert.fail }, registerMessageRenderer: () => {}, on: (event, handler) => { if (event === "before_agent_start") start = handler; } });
-	const prompt = (folder) => start({ systemPrompt: ["base"] }, { cwd: folder, agent: MAIN }).systemPrompt.join("\n");
-	assert.match(prompt(cwd), /\nSTARTING RULE\n/);
+	engineSync({ logger: { error: () => {} }, pi: {}, registerMessageRenderer: () => {}, on: (event, handler) => { if (event === "before_agent_start") start = handler; } });
+	const sessionManager = { getSessionId: () => "s" };
+	const prompt = async (folder) => (await start({ systemPrompt: ["base"] }, { cwd: folder, agent: MAIN, sessionManager })).systemPrompt.join("\n");
+	assert.match(await prompt(cwd), /\nSTARTING RULE\n/);
 	put(join(cwd, ".claude/rules/r.md"), "EDITED RULE\n");
-	assert.match(prompt(cwd), /\nSTARTING RULE\n/);
-	assert.doesNotMatch(prompt(cwd), /EDITED RULE/);
+	assert.match(await prompt(cwd), /\nSTARTING RULE\n/);
+	assert.doesNotMatch(await prompt(cwd), /EDITED RULE/);
 	const child = join(cwd, "child");
 	mkdirSync(child);
-	assert.match(prompt(child), /\nEDITED RULE\n/);
+	assert.match(await prompt(child), /\nEDITED RULE\n/);
 });

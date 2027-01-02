@@ -9,7 +9,7 @@ import (
 	"github.com/rezzminator/engine-sync/internal/source"
 )
 
-// match is one path-scoped rule and the named files it covers.
+// match is one rule and the named files it covers.
 type match struct {
 	rule  source.Rule
 	owner string // the directory holding the rule's .claude; "" for a machine-global rule
@@ -20,11 +20,18 @@ type match struct {
 type rulesDir struct{ path, owner, base string }
 
 // applicable is every path-scoped rule covering one of the files, project
-// rules first; problems name what could not be read.
+// rules first; problems name what could not be read. For omp it is also every
+// rule without `paths:` its system prompt lacks, and of the machine-global
+// rules only those marked `omp: true`.
 func applicable(files []string, r Request) (matches []match, problems []error) {
 	type loaded struct {
 		rules []source.Rule
 		globs []globs
+	}
+	omp := r.Engine == "omp"
+	var standing map[string]bool
+	if omp {
+		standing = standingRules(r)
 	}
 	read := map[string]loaded{}
 	at := map[string]int{}
@@ -45,7 +52,9 @@ func applicable(files []string, r Request) (matches []match, problems []error) {
 					for _, rule := range rules {
 						if err := errors.Join(rule.ReadErr, rule.ParseErr); err != nil {
 							problems = append(problems, fmt.Errorf("rule %s: %w", rule.Path, err))
-						} else if rule.Scope != nil {
+						} else if omp && dir.owner == "" && !rule.OMP {
+							continue
+						} else if rule.Scope != nil || omp && dir.owner != "" && !standing[ruleKey(rule)] {
 							set.rules = append(set.rules, rule)
 							set.globs = append(set.globs, compileGlobs(rule.Scope))
 						}
@@ -58,7 +67,7 @@ func applicable(files []string, r Request) (matches []match, problems []error) {
 					continue
 				}
 				for i, rule := range set.rules {
-					if !set.globs[i].match(filepath.ToSlash(rel)) {
+					if rule.Scope != nil && !set.globs[i].match(filepath.ToSlash(rel)) {
 						continue
 					}
 					if seen, ok := at[rule.Path]; ok {
@@ -72,6 +81,22 @@ func applicable(files []string, r Request) (matches []match, problems []error) {
 		}
 	}
 	return matches, problems
+}
+
+// standingRules are the keys of the rules without `paths:` the omp extension
+// puts in every system prompt: those from the session's folder up to home. One
+// that cannot be read is named when a file brings its directory up.
+func standingRules(r Request) map[string]bool {
+	keys := map[string]bool{}
+	for dir := r.SessionRoot; dir != "" && !boundary(dir, r.Home); dir = filepath.Dir(dir) {
+		rules, _ := source.Rules(filepath.Join(dir, ".claude", "rules"), paths.ReadRegular)
+		for _, rule := range rules {
+			if rule.Scope == nil {
+				keys[ruleKey(rule)] = true
+			}
+		}
+	}
+	return keys
 }
 
 // rulesDirs are the rules directories that speak for file: its own project's,

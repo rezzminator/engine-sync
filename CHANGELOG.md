@@ -8,6 +8,7 @@ Every release of engine-sync. Versions follow [semantic versioning](https://semv
 
 - `engine-sync omp claude` writes the Claude Code form of agents written for omp (the oh-my-pi coding agent) into a plugin's `agents/`; `global` then makes the Codex and OpenCode versions as for every plugin agent. A small map file holds the plugin's name, its extra tools and literal text replacements, and `--check` names each stale, missing or extra file.
 - The omp extension carries project rules to omp. Add `omp: true` to a user rule's frontmatter to have omp load it too.
+- In omp a path-scoped rule now arrives whole with the first file it covers, and so does the `CLAUDE.md` or `AGENTS.md` of a folder below the start folder. A sub-agent that can edit starts with the project's context files, which omp leaves out.
 - The omp extension brings a project's own agents from `.claude/agents` to omp, translated into `.omp/agents` and kept out of the project's git. Agents in the home folder stay out.
 - The omp extension fills in a project command whose text holds `{{`, `{%` or `{#`, which omp itself refuses or cuts.
 

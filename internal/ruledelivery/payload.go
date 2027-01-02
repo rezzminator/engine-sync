@@ -7,7 +7,7 @@ import (
 )
 
 // payload is the hook JSON of Claude Code and Codex, which share it; the
-// OpenCode plugin file sends the same shape.
+// OpenCode plugin file and the omp extension send the same shape.
 type payload struct {
 	SessionID  string `json:"session_id"`
 	Event      string `json:"hook_event_name"`
@@ -16,7 +16,7 @@ type payload struct {
 	AgentType  string `json:"agent_type"`
 	Transcript string `json:"transcript_path"`
 	Source     string `json:"source"`
-	// SessionRoot is the session's project directory, sent by OpenCode alone.
+	// SessionRoot is the session's project directory, sent by OpenCode and omp.
 	SessionRoot string          `json:"session_root"`
 	FilePath    string          `json:"file_path"`
 	ToolName    string          `json:"tool_name"`
@@ -34,6 +34,8 @@ type toolInput struct {
 	NotebookPath text `json:"notebook_path"`
 	Path         text `json:"path"`
 	PatchText    text `json:"patchText"`
+	Input        text `json:"input"`
+	Code         text `json:"code"`
 }
 
 // text is a string field; a tool of another shape reads as empty, never as a

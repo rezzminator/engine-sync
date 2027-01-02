@@ -181,6 +181,29 @@ func TestHookDeliversAndThenReplacesThePointers(t *testing.T) {
 	}
 }
 
+// The omp form sends a rule as written, with the folder whose context files
+// the extension then loads, and a user's rule only when it opted in.
+func TestHookAnswersOmp(t *testing.T) {
+	home, project, _, _ := host(t)
+	raw := `{"hook_event_name":"PreToolUse","session_id":"s","cwd":"` + project + `","session_root":"` + project + `","tool_name":"read","tool_use_id":"1","tool_input":{"path":"sub/a.txt:1-2"}}`
+	var stdout, stderr bytes.Buffer
+	args := []string{"omp", "rules"}
+	if !Matches(args) || Matches([]string{"omp", "rules", "more"}) {
+		t.Fatal("`hook omp rules` takes no more arguments")
+	}
+	Answer(args, strings.NewReader(raw), &stdout, &stderr, paths.Getenv, home)
+	var answer struct {
+		Folders []string
+		Out     struct{ AdditionalContext string } `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || stderr.Len() != 0 {
+		t.Fatalf("%q: %v %s", &stdout, err, &stderr)
+	}
+	if !slices.Equal(answer.Folders, []string{filepath.Join(project, "sub")}) || !strings.Contains(answer.Out.AdditionalContext, "BIRDS run /sweep.\n") || strings.Contains(answer.Out.AdditionalContext, "GLOBAL") {
+		t.Errorf("answered %+v", answer)
+	}
+}
+
 // Whatever breaks, the answer is empty and the failure is a log row.
 func TestAFailureIsLoggedAndAnswersNothing(t *testing.T) {
 	home, project, _, _ := host(t)
