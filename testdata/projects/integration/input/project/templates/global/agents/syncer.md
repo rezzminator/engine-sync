@@ -1,5 +1,5 @@
 ---
-name: gitter
+name: syncer
 description: The only fixture agent that writes git.
 tools: Read, Bash, Glob, Grep
 model: haiku

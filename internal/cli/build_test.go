@@ -31,7 +31,7 @@ func TestStandaloneProject(t *testing.T) {
 	putProjectFile(t, home, ".claude/agents/reader.md", files[".claude/agents/reader.md"])
 	vars := map[string]string{"HOME": home, "CLAUDE_PROJECT_DIR": root}
 	e := env{get: func(key string) string { return vars[key] }}
-	forbidden := []string{"Professor", "professor", "pfm", "gitter", "guarded files", "SECURITY.md", "LICENSE", "codex-build.json"}
+	forbidden := []string{"Professor", "professor", "pfm", "guarded files", "SECURITY.md", "LICENSE", "codex-build.json"}
 	scan := func(label, content string) {
 		for _, term := range forbidden {
 			if strings.Contains(content, term) {
